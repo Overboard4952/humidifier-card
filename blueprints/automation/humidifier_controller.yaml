@@ -143,7 +143,7 @@ triggers:
       {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
       {% set ns_sel = namespace(sensor='') %}
       {% for name in names %}
-        {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+        {% if ns_sel.sensor == '' and name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
           {% set ns_sel.sensor = sensors[loop.index0] | string | trim %}
         {% endif %}
       {% endfor %}
@@ -172,7 +172,7 @@ triggers:
       {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
       {% set ns_sel = namespace(sensor='') %}
       {% for name in names %}
-        {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+        {% if ns_sel.sensor == '' and name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
           {% set ns_sel.sensor = sensors[loop.index0] | string | trim %}
         {% endif %}
       {% endfor %}
@@ -199,7 +199,7 @@ triggers:
       {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
       {% set ns_sel = namespace(sensor='') %}
       {% for name in names %}
-        {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+        {% if ns_sel.sensor == '' and name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
           {% set ns_sel.sensor = sensors[loop.index0] | string | trim %}
         {% endif %}
       {% endfor %}
@@ -264,7 +264,7 @@ actions:
         {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
         {% set ns = namespace(sensor='') %}
         {% for name in names %}
-          {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+          {% if ns.sensor == '' and name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
             {% set ns.sensor = sensors[loop.index0] | string | trim %}
           {% endif %}
         {% endfor %}
@@ -363,6 +363,14 @@ actions:
           {% set max_val = states(max_humidity_entity) | float(none) %}
           {{ min_val is not number or max_val is not number or min_val >= max_val }}
     then:
+      - if:
+          - condition: state
+            entity_id: !input humidifier_entity
+            state: "on"
+        then:
+          - action: humidifier.turn_off
+            target:
+              entity_id: !input humidifier_entity
       - stop: Invalid humidity thresholds
   - if:
       - condition: template

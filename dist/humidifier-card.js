@@ -90,6 +90,7 @@ const TRANSLATIONS = {
     hint_low_all: 'Któryś pokój poniżej MIN - nawilżacz się włączy.',
     hint_ready_all: 'Wilgotność pokoi pomiędzy MIN i MAX - bez zmiany.',
     all_rooms: 'wszystkie pokoje',
+    room_join: ' i ',
     dial_aria: 'Zakres wilgotności',
     handle_min_aria: 'Minimalna wilgotność',
     handle_max_aria: 'Maksymalna wilgotność',
@@ -140,6 +141,7 @@ const TRANSLATIONS = {
     hint_low_all: 'A room is below MIN - the humidifier will turn on.',
     hint_ready_all: 'Room humidity is between MIN and MAX - no change.',
     all_rooms: 'all rooms',
+    room_join: ' and ',
     dial_aria: 'Humidity range',
     handle_min_aria: 'Minimum humidity',
     handle_max_aria: 'Maximum humidity',
@@ -263,6 +265,7 @@ function isUnavailableState(state) {
 
 function isNumericState(state) {
   if (isUnavailableState(state)) return false;
+  if (typeof state === 'string' && state.trim() === '') return false;
   return Number.isFinite(Number(state));
 }
 
@@ -777,12 +780,18 @@ class HumidifierCard extends HTMLElement {
     };
   }
 
-  _call(domain, service, data) {
-    if (!this._hass || typeof this._hass.callService !== 'function') return;
+  _call(domain, service, data, onError) {
+    if (!this._hass || typeof this._hass.callService !== 'function') {
+      if (onError) onError();
+      return;
+    }
     try {
       const result = this._hass.callService(domain, service, data);
-      if (result && typeof result.catch === 'function') result.catch(() => {});
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => { if (onError) onError(); });
+      }
     } catch (_) {
+      if (onError) onError();
       // Service failures are reported by Home Assistant; keep the card interactive.
     }
   }
@@ -972,9 +981,19 @@ class HumidifierCard extends HTMLElement {
     const name = String(room.name || '').trim();
     const option = name && current === name.toLowerCase() ? cfg.room_none_option : room.name;
     if (!option) return;
+    const options = this._stateObj(cfg.room_entity)?.attributes?.options;
+    if (Array.isArray(options) && !options.includes(option)) {
+      this._update();
+      return;
+    }
     this._selectedRoom = option;
     this._pending.room = { value: option, until: Date.now() + 2500 };
-    this._call('input_select', 'select_option', { entity_id: cfg.room_entity, option });
+    this._call('input_select', 'select_option', { entity_id: cfg.room_entity, option }, () => {
+      if (this._pending.room && this._pending.room.value === option) {
+        delete this._pending.room;
+        this._update();
+      }
+    });
     this._update();
   }
 
@@ -1331,7 +1350,7 @@ class HumidifierCard extends HTMLElement {
     }
 
     for (const room of rooms) {
-      if (room.state === undefined || room.state === null || room.state === 'unavailable' || room.state === 'unknown') {
+      if (!isNumericState(room.state)) {
         add({
           type: 'sensor',
           title: labels.alert_sensor_title,
@@ -1464,7 +1483,7 @@ class HumidifierCard extends HTMLElement {
     let subtitle = cfg.subtitle;
     if (subtitle === undefined || subtitle === null) {
       subtitle = visibleRooms.length
-        ? `${labels.subtitle_prefix} · ${visibleRooms.map((room) => room.name).join(' i ')}`
+        ? `${labels.subtitle_prefix} · ${visibleRooms.map((room) => room.name).join(labels.room_join || ' and ')}`
         : labels.subtitle_prefix;
     }
     const caption = root.querySelector('[data-caption]');

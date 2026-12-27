@@ -72,11 +72,12 @@ Blueprint inputs:
 | Room 1-4 name/sensor | Up to four room name/sensor pairs; blank slots are ignored |
 | Window sensors | Any sensor not equal to `off` blocks and turns off the humidifier |
 | Ventilation switch | Optional switch turned off before the humidifier starts |
-| Toggle debounce (seconds) | Minimum time after any on/off change before the automation may toggle again; default `180` (3 minutes) |
+| Toggle debounce (seconds) | Minimum time after any on/off change before humidity-driven toggles; safety actions are immediate; default `180` (3 minutes) |
 
 Behavior:
 
-- Selected-room mode controls only the selected room.
+- Selected-room mode controls only the selected room. Threshold crossings are
+  evaluated immediately; there is no separate threshold-persistence delay.
 - All-room mode (room helper does not match a configured room name) starts
   when any room is below MIN and stops when any room is at or above MAX.
 - If one room is below MIN and another is at or above MAX, the high limit
@@ -84,14 +85,21 @@ Behavior:
 - Humidity-driven turns on/off are blocked for the debounce interval after
   any humidifier on/off change. The controller re-checks every minute and
   acts on the first tick after the interval expires.
-- Safety hard-offs bypass the debounce: automation helper off, away from
-  home, any window not closed, invalid thresholds, unavailable humidifier,
-  or unavailable configured room sensor.
+- Safety actions bypass the debounce and are immediate: automation helper off
+  (its on-to-off transition turns the humidifier off), away from home
+  (`zone.home <= 0`), any window not closed, invalid thresholds, or
+  unavailable configured room sensor. These turn the humidifier off when it is
+  running. An unavailable humidifier stops the automation without a service
+  call. Selected-room mode checks only the selected room sensor; all-room mode
+  checks every configured room sensor.
 - `humidifier_ventilation_priority` turns the ventilation switch off while
   the humidifier is on.
 
-The card's `all_rooms`, `hint_*_all`, `room_none_option` and room options
-should match the blueprint inputs and helper options.
+The card's `rooms` names and `room_none_option` should match the helper options;
+the blueprint treats any helper value not matching a configured room name as
+all-room mode. `all_rooms` and `hint_*_all` are card display translations, not
+blueprint inputs. Use distinct room names; if duplicates exist, the first
+configured match wins in both the card and blueprint.
 
 ## Configuration
 
@@ -262,6 +270,7 @@ labels:
   hint_ready_all: Wilgotność pokoi pomiędzy MIN i MAX - bez zmiany.
   hint_no_data_all: Brak odczytu w pokojach.
   all_rooms: wszystkie pokoje
+  room_join: " i "
   dial_aria: Zakres wilgotności
   handle_min_aria: Minimalna wilgotność
   handle_max_aria: Maksymalna wilgotność
@@ -281,7 +290,10 @@ labels:
 - Room chips call `input_select.select_option`; the active room name replaces
   `{name}` in `dial_sub`. In all-room mode `{name}` becomes `all_rooms`
   (`wszystkie pokoje` in Polish). The main value and status use the selected
-  room in selected-room mode and any-room extremes in all-room mode.
+  room in selected-room mode. In all-room mode the main value is the average of
+  numeric configured rooms, while status uses any-room extremes. The automatic
+  subtitle joins room names with `room_join` (` i ` in Polish, ` and ` in
+  English).
 - All visible card text is taken from the active language dictionary; the
   language follows `hass.config.language` with `hass.language` fallback unless
   `language` is configured.
