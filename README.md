@@ -1,9 +1,9 @@
 # Humidifier Card
 
 Self-contained Home Assistant custom card for the Xiaomi Smart Humidifier 2.
-It provides the circular MIN/MAX humidity dial, room readouts, automation
-hold/click control, fan levels 1-3, light/sound toggles and inline alert
-states. No build step or external dependency is required.
+It provides the circular MIN/MAX humidity dial, active-room selector, room
+readouts, automation hold/click control, fan levels 1-3, light/sound toggles
+and inline alert states. No build step or external dependency is required.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
@@ -47,6 +47,7 @@ Every entity key is optional and defaults to the entities below. Pass
 |---|---|---|
 | `humidifier_entity` | `humidifier.deerma_jsq2w_2b69_humidifier` | Humidifier state and availability |
 | `automation_entity` | `input_boolean.humidifier_wlaczony_helper` | Automation on/off helper |
+| `room_entity` | `input_select.humidifier_room` | Active-room selector helper |
 | `fan_entity` | `select.deerma_jsq2w_2b69_fan_level` | Manual fan level select |
 | `light_entity` | `light.deerma_jsq2w_2b69_indicator_light` | Indicator light toggle |
 | `sound_entity` | `switch.deerma_jsq2w_2b69_alarm` | Sound toggle |
@@ -56,8 +57,8 @@ Every entity key is optional and defaults to the entities below. Pass
 | `device_fault_entity` | `sensor.deerma_jsq2w_2b69_device_fault` | Device fault text (`no faults` is normal) |
 
 Short aliases are accepted for the main entities: `humidifier`, `automation`,
-`fan`, `light`, `sound`, `min_humidity`, `max_humidity`, `water_shortage`,
-`device_fault`.
+`room`, `fan`, `light`, `sound`, `min_humidity`, `max_humidity`,
+`water_shortage`, `device_fault`.
 
 ### Rooms
 
@@ -72,10 +73,18 @@ rooms:
 show_rooms: true
 ```
 
-`show_rooms: false` hides all room chips, room names in the caption and dial
-markers. Per-room `visible: false` hides only that room. Hidden rooms still
-participate in the dial average; remove a room from `rooms` to exclude it from
-the card entirely. `rooms: []` hides the room UI.
+`show_rooms: false` hides all room chips and dial markers; the selected room
+from `room_entity` still drives the dial and status. Per-room `visible: false`
+hides only that room. Room names must match the options of the active-room
+helper (`Sypialnia`, `Pokój` by default) so the card and automation agree on
+the selected room. Removing a room from `rooms` excludes it from the card;
+`rooms: []` hides the room UI.
+
+The main humidity display and status use the selected room, not an average.
+Clicking a room chip calls `input_select.select_option` on `room_entity`. The
+other room remains informational and cannot change control. If the helper is
+missing or its value matches no configured room, the card falls back to the
+first configured room.
 
 ### Controls and sections
 
@@ -93,6 +102,7 @@ the card entirely. `rooms: []` hides the room UI.
 | `show_status` | `true` | Show status pill |
 | `show_alerts` | `true` | Show inline alert banners |
 | `show_footer` | `true` | Show footer status |
+| `show_rooms` | `true` | Show room selector chips |
 | `min_value` | `25` | Dial scale minimum |
 | `max_value` | `80` | Dial scale maximum |
 | `step` | `1` | Dial/helper step |
@@ -127,7 +137,7 @@ labels:
   sound: Dźwięk
   min: MIN
   max: MAX
-  dial_sub: teraz · średnia
+  dial_sub: teraz · {name}
   status_ready: W gotowości
   status_low: Nawilżanie
   status_high: Zbyt wilgotno
@@ -160,6 +170,8 @@ labels:
 - Holding the automation pill for `hold_ms` toggles it; keyboard Space/Enter
   follows the same mode.
 - Fan buttons call `select.select_option` and never render Level4.
+- Room chips call `input_select.select_option`; the active room name replaces
+  `{name}` in `dial_sub`. The main value and status use the selected room only.
 - Light and sound call `homeassistant.toggle`.
 - Dial drag and keyboard arrows call `input_number.set_value` for the two
   threshold helpers. MIN/MAX labels update live while dragging; the service

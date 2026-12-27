@@ -6,6 +6,7 @@
 const DEFAULTS = {
   humidifier_entity: 'humidifier.deerma_jsq2w_2b69_humidifier',
   automation_entity: 'input_boolean.humidifier_wlaczony_helper',
+  room_entity: 'input_select.humidifier_room',
   fan_entity: 'select.deerma_jsq2w_2b69_fan_level',
   light_entity: 'light.deerma_jsq2w_2b69_indicator_light',
   sound_entity: 'switch.deerma_jsq2w_2b69_alarm',
@@ -48,7 +49,7 @@ const DEFAULT_LABELS = {
   sound: 'Dźwięk',
   min: 'MIN',
   max: 'MAX',
-  dial_sub: 'teraz · średnia',
+  dial_sub: 'teraz · {name}',
   status_ready: 'W gotowości',
   status_low: 'Nawilżanie',
   status_high: 'Zbyt wilgotno',
@@ -118,6 +119,7 @@ function normalizeConfig(config) {
     ...source,
     humidifier_entity: cfgPick(source, ['humidifier_entity', 'humidifier'], DEFAULTS.humidifier_entity),
     automation_entity: cfgPick(source, ['automation_entity', 'automation'], DEFAULTS.automation_entity),
+    room_entity: cfgPick(source, ['room_entity', 'room'], DEFAULTS.room_entity),
     fan_entity: cfgPick(source, ['fan_entity', 'fan'], DEFAULTS.fan_entity),
     light_entity: cfgPick(source, ['light_entity', 'light'], DEFAULTS.light_entity),
     sound_entity: cfgPick(source, ['sound_entity', 'sound'], DEFAULTS.sound_entity),
@@ -378,6 +380,7 @@ const CARD_CSS = `
     stroke-width: 1.8;
     pointer-events: none;
   }
+  .dial-dot.is-active { fill: var(--water); stroke: var(--ink); stroke-width: 2.2; }
   .dial-center {
     position: absolute;
     inset: 0;
@@ -431,8 +434,34 @@ const CARD_CSS = `
   .status.is-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); }
   .status.is-off { color: var(--muted); border-style: dashed; }
   .status.is-nodata { color: var(--muted); border-style: dashed; }
-  .v2-rooms { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; color: var(--muted); font-size: 12px; }
-  .v2-rooms b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+  .v2-rooms { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .room-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color .15s, background .15s, color .15s;
+  }
+  .room-chip b { color: var(--ink); font-weight: 600; }
+  .room-chip:hover { border-color: color-mix(in srgb, var(--water) 45%, var(--line)); color: var(--ink); }
+  .room-chip.is-active {
+    border-color: color-mix(in srgb, var(--water) 55%, var(--line));
+    background: color-mix(in srgb, var(--water) 16%, transparent);
+    color: var(--ink);
+  }
+  .room-chip.is-active b { color: var(--water); }
+  .room-chip:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+  .room-chip:disabled { cursor: default; opacity: .65; }
   .v2-alert {
     display: flex;
     align-items: flex-start;
@@ -573,6 +602,8 @@ class HumidifierCard extends HTMLElement {
     this._alertSig = '';
     this._fanSig = '';
     this._rooms = [];
+    this._selectedRoom = null;
+    this._activeRoomIndex = null;
   }
 
   static getStubConfig() {
@@ -591,6 +622,8 @@ class HumidifierCard extends HTMLElement {
     this._hold = null;
     this._fanSig = '';
     this._alertSig = '';
+    this._selectedRoom = null;
+    this._activeRoomIndex = null;
     if (this._hass) this._render();
   }
 
@@ -686,7 +719,7 @@ class HumidifierCard extends HTMLElement {
               <div class="dial-wrap" data-dial-wrap>
                 <svg class="dial-svg" aria-label="Zakres wilgotności" viewBox="0 0 300 300"></svg>
                 <div class="dial-center">
-                  <div class="dial-big"><span data-average>--</span><span class="unit">%</span></div>
+                  <div class="dial-big"><span data-humidity>--</span><span class="unit">%</span></div>
                   <div class="dial-sub" data-dial-sub></div>
                 </div>
               </div>
@@ -794,15 +827,29 @@ class HumidifierCard extends HTMLElement {
     if (!holder) return;
     holder.textContent = '';
     this._rooms = this._config.rooms.map((room, index) => {
-      const el = document.createElement('span');
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'room-chip';
       el.dataset.room = String(index);
+      el.addEventListener('click', () => this._selectRoom(index));
       const nameNode = document.createTextNode('');
       const valueSpan = document.createElement('b');
       valueSpan.dataset.roomValue = String(index);
-      el.append(nameNode, document.createTextNode(' '), valueSpan);
+      el.append(nameNode, valueSpan);
       holder.append(el);
       return { ...room, index, el, nameNode, valueSpan };
     });
+  }
+
+  _selectRoom(index) {
+    const room = this._roomState?.[index];
+    const cfg = this._config;
+    if (!room || !cfg || !cfg.room_entity) return;
+    const option = room.name;
+    this._selectedRoom = option;
+    this._pending.room = { value: option, until: Date.now() + 2500 };
+    this._call('input_select', 'select_option', { entity_id: cfg.room_entity, option });
+    this._update();
   }
 
   _buildFan() {
@@ -1052,6 +1099,15 @@ class HumidifierCard extends HTMLElement {
     const autoActual = autoRaw === 'on';
     this._auto = this._syncPending('auto', autoActual, this._auto);
 
+    let roomActual = null;
+    if (cfg.room_entity) {
+      const roomRaw = this._state(cfg.room_entity);
+      if (isDefined(roomRaw) && roomRaw !== 'unknown' && roomRaw !== 'unavailable' && roomRaw !== '') {
+        roomActual = String(roomRaw).trim();
+      }
+    }
+    this._selectedRoom = this._syncPending('room', roomActual, this._selectedRoom);
+
     const fanRaw = this._state(cfg.fan_entity);
     if (fanRaw !== undefined) {
       this._fan = this._syncPending('fan', fanRaw, this._fan);
@@ -1094,6 +1150,15 @@ class HumidifierCard extends HTMLElement {
         visible: this._config.show_rooms !== false && room.visible !== false,
       };
     }).map((room) => ({ ...room, labels }));
+  }
+
+  _resolveActiveRoom(rooms) {
+    const selected = (this._selectedRoom || '').trim().toLowerCase();
+    if (selected) {
+      const match = rooms.find((room) => room.name.trim().toLowerCase() === selected);
+      if (match) return match;
+    }
+    return rooms.find((room) => room.visible) || rooms[0] || null;
   }
 
   _buildAlerts(rooms) {
@@ -1153,10 +1218,9 @@ class HumidifierCard extends HTMLElement {
     return alerts;
   }
 
-  _computeStatus(rooms, alerts) {
+  _computeStatus(activeRoom, alerts) {
     const cfg = this._config;
     const labels = cfg.labels;
-    const numeric = rooms.filter((room) => room.value !== null);
     if (alerts.length) {
       const status = alerts.length === 1 ? alerts[0].status : pluralProblems(alerts.length, labels);
       return {
@@ -1172,27 +1236,27 @@ class HumidifierCard extends HTMLElement {
         hint: 'Włącz automatykę, aby karta znów sterowała nawilżaniem.',
       };
     }
-    if (numeric.length === 0) {
-      return { key: 'nodata', label: labels.status_no_data, hint: 'Brak odczytu wilgotności.' };
+    if (!activeRoom || activeRoom.value === null) {
+      return { key: 'nodata', label: labels.status_no_data, hint: 'Brak odczytu wybranego pokoju.' };
     }
-    if (numeric.some((room) => room.value >= this._max)) {
+    if (activeRoom.value >= this._max) {
       return {
         key: 'high',
         label: labels.status_high,
-        hint: 'Któryś pokój osiągnął MAX - nawilżacz się wyłączy.',
+        hint: 'Wybrany pokój osiągnął MAX - nawilżacz się wyłączy.',
       };
     }
-    if (numeric.every((room) => room.value < this._min)) {
+    if (activeRoom.value < this._min) {
       return {
         key: 'low',
         label: labels.status_low,
-        hint: 'Oba pokoje poniżej MIN - nawilżacz się włączy.',
+        hint: 'Wybrany pokój poniżej MIN - nawilżacz się włączy.',
       };
     }
     return {
       key: 'ready',
       label: labels.status_ready,
-      hint: 'Wilgotność pomiędzy MIN i MAX - bez zmiany.',
+      hint: 'Wilgotność wybranego pokoju pomiędzy MIN i MAX - bez zmiany.',
     };
   }
 
@@ -1218,7 +1282,10 @@ class HumidifierCard extends HTMLElement {
       el.setAttribute('aria-valuetext', `${current}%`);
     }
     this._svg.querySelectorAll('.dial-dot').forEach((dot) => {
-      const room = this._roomState?.[Number(dot.dataset.reading)];
+      const index = Number(dot.dataset.reading);
+      const room = this._roomState?.[index];
+      const active = index === this._activeRoomIndex;
+      dot.classList.toggle('is-active', active);
       if (!room || !room.visible || room.value === null) {
         dot.setAttribute('hidden', '');
         return;
@@ -1239,12 +1306,11 @@ class HumidifierCard extends HTMLElement {
     this._syncFromHass();
     const rooms = this._roomModel();
     this._roomState = rooms;
-    const numeric = rooms.filter((room) => room.value !== null);
-    const average = numeric.length
-      ? numeric.reduce((sum, room) => sum + room.value, 0) / numeric.length
-      : null;
+    const activeRoom = this._resolveActiveRoom(rooms);
+    this._activeRoomIndex = activeRoom ? activeRoom.index : null;
+    const activeValue = activeRoom ? activeRoom.value : null;
     const alerts = this._buildAlerts(rooms);
-    const status = this._computeStatus(rooms, alerts);
+    const status = this._computeStatus(activeRoom, alerts);
 
     root.querySelector('[data-title]').textContent = cfg.title;
     const visibleRooms = rooms.filter((room) => room.visible);
@@ -1273,8 +1339,8 @@ class HumidifierCard extends HTMLElement {
     root.classList.toggle('is-auto-off', !this._auto);
 
     root.querySelector('[data-auto-label]').textContent = labels.automation;
-    root.querySelector('[data-average]').textContent = average === null ? '--' : formatNumber(average);
-    root.querySelector('[data-dial-sub]').textContent = labels.dial_sub;
+    root.querySelector('[data-humidity]').textContent = activeValue === null ? '--' : formatNumber(activeValue);
+    root.querySelector('[data-dial-sub]').textContent = labels.dial_sub.replace('{name}', activeRoom ? activeRoom.name : '--');
     root.querySelector('[data-dial-wrap]').hidden = !cfg.show_dial;
 
     const statusRow = root.querySelector('[data-status-row]');
@@ -1287,11 +1353,16 @@ class HumidifierCard extends HTMLElement {
     for (const room of this._rooms) {
       const model = rooms[room.index];
       const visible = Boolean(model && model.visible);
+      const active = Boolean(model && activeRoom && model.index === activeRoom.index);
       room.el.hidden = !visible;
       if (model) {
         room.nameNode.nodeValue = model.name;
         room.valueSpan.textContent = model.value === null ? '--' : `${formatNumber(model.value)}%`;
+        room.el.classList.toggle('is-active', active);
+        room.el.setAttribute('aria-pressed', String(active));
+        room.el.setAttribute('aria-label', `${model.name} ${model.value === null ? '--' : `${formatNumber(model.value)}%`}`);
       }
+      room.el.disabled = !cfg.room_entity;
     }
     root.querySelector('[data-rooms]').hidden = !visibleRooms.length;
 
@@ -1395,7 +1466,7 @@ if (!window.customCards.some((card) => card.type === 'humidifier-card')) {
   window.customCards.push({
     type: 'humidifier-card',
     name: 'Humidifier Card',
-    description: 'Responsive humidifier card with room visibility, dual humidity range, automation hold/click mode, fan levels 1-3 and alert states.',
+    description: 'Responsive humidifier card with active room selector, dual humidity range, automation hold/click mode, fan levels 1-3 and alert states.',
     preview: true,
   });
 }
