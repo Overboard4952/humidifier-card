@@ -741,7 +741,7 @@ class HumidifierCard extends HTMLElement {
     const useConfigured = isDefined(configured) && String(configured).trim() !== '' && String(configured).trim().toLowerCase() !== 'auto';
     const raw = useConfigured
       ? String(configured).trim()
-      : (this._hass?.language || this._hass?.locale?.language || 'en');
+      : (this._hass?.config?.language || this._hass?.language || this._hass?.locale?.language || 'en');
     const base = String(raw || 'en').trim().toLowerCase().replace('_', '-').split('-')[0];
     return base || 'en';
   }
@@ -1750,7 +1750,7 @@ class HumidifierCardEditor extends HTMLElement {
   _language() {
     const configured = this._config?.language;
     const useConfigured = isDefined(configured) && String(configured).trim() !== '' && String(configured).trim().toLowerCase() !== 'auto';
-    const raw = useConfigured ? String(configured).trim() : (this._hass?.language || this._hass?.locale?.language || 'en');
+    const raw = useConfigured ? String(configured).trim() : (this._hass?.config?.language || this._hass?.language || this._hass?.locale?.language || 'en');
     const base = String(raw || 'en').trim().toLowerCase().replace('_', '-').split('-')[0];
     return TRANSLATIONS[base] ? base : 'en';
   }
