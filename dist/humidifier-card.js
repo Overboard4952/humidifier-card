@@ -18,8 +18,10 @@ const DEFAULTS = {
     { entity: 'sensor.deb170_bmehumidity', name: 'Sypialnia', visible: true },
     { entity: 'sensor.7840d0_bmehumidity', name: 'Pokój', visible: true },
   ],
-  title: 'Wilgotność',
+  title: null,
   subtitle: null,
+  language: null,
+  translations: null,
   show_automation: true,
   show_fan: true,
   show_light: true,
@@ -31,6 +33,7 @@ const DEFAULTS = {
   show_footer: true,
   show_rooms: true,
   hold_to_toggle: true,
+  room_hold_to_toggle: true,
   hold_ms: 900,
   min_value: 25,
   max_value: 80,
@@ -40,40 +43,97 @@ const DEFAULTS = {
   labels: {},
 };
 
-const DEFAULT_LABELS = {
-  automation: 'Automatyka',
-  automation_on: 'Włączona',
-  automation_off: 'Wyłączona',
-  fan: 'Poziom nawiewu',
-  light: 'Podświetlenie',
-  sound: 'Dźwięk',
-  min: 'MIN',
-  max: 'MAX',
-  dial_sub: 'teraz · {name}',
-  status_ready: 'W gotowości',
-  status_low: 'Nawilżanie',
-  status_high: 'Zbyt wilgotno',
-  status_off: 'Automatyka wyłączona',
-  status_no_data: 'Brak danych',
-  water_ok: 'Woda i zbiornik OK',
-  needs_attention: 'Wymaga uwagi',
-  no_alerts: 'Brak alertów',
-  subtitle_prefix: 'Nawilżacz',
-  alert_water_title: 'Brak wody w zbiorniku',
-  alert_water_body: 'Nawilżacz wstrzymany. Uzupełnij wodę, aby wznowić nawilżanie.',
-  alert_water_status: 'Brak wody',
-  alert_fault_title: 'Usterka urządzenia',
-  alert_fault_body: 'Urządzenie zgłosiło błąd. Sprawdź je w aplikacji Xiaomi.',
-  alert_fault_status: 'Usterka',
-  alert_sensor_title: 'Czujnik wilgotności niedostępny',
-  alert_sensor_body: 'Brak odczytu: {name}. Automatyka czeka na dane.',
-  alert_sensor_status: 'Czujnik offline',
-  alert_unavailable_title: 'Urządzenie niedostępne',
-  alert_unavailable_body: 'Nawilżacz nie odpowiada. Sprawdź połączenie z urządzeniem.',
-  alert_unavailable_status: 'Offline',
-  problem_one: '1 problem',
-  problem_many: '{count} problemy',
-  problem_many_5: '{count} problemów',
+const TRANSLATIONS = {
+  pl: {
+    title: 'Wilgotność',
+    automation: 'Automatyka',
+    automation_on: 'Włączona',
+    automation_off: 'Wyłączona',
+    fan: 'Poziom nawiewu',
+    light: 'Podświetlenie',
+    sound: 'Dźwięk',
+    min: 'MIN',
+    max: 'MAX',
+    dial_sub: 'teraz · {name}',
+    status_ready: 'W gotowości',
+    status_low: 'Nawilżanie',
+    status_high: 'Zbyt wilgotno',
+    status_off: 'Automatyka wyłączona',
+    status_no_data: 'Brak danych',
+    water_ok: 'Woda i zbiornik OK',
+    needs_attention: 'Wymaga uwagi',
+    no_alerts: 'Brak alertów',
+    subtitle_prefix: 'Nawilżacz',
+    alert_water_title: 'Brak wody w zbiorniku',
+    alert_water_body: 'Nawilżacz wstrzymany. Uzupełnij wodę, aby wznowić nawilżanie.',
+    alert_water_status: 'Brak wody',
+    alert_fault_title: 'Usterka urządzenia',
+    alert_fault_body: 'Urządzenie zgłosiło błąd. Sprawdź je w aplikacji Xiaomi.',
+    alert_fault_status: 'Usterka',
+    alert_sensor_title: 'Czujnik wilgotności niedostępny',
+    alert_sensor_body: 'Brak odczytu: {name}. Automatyka czeka na dane.',
+    alert_sensor_status: 'Czujnik offline',
+    alert_unavailable_title: 'Urządzenie niedostępne',
+    alert_unavailable_body: 'Nawilżacz nie odpowiada. Sprawdź połączenie z urządzeniem.',
+    alert_unavailable_status: 'Offline',
+    problem_one: '1 problem',
+    problem_many: '{count} problemy',
+    problem_many_5: '{count} problemów',
+    hint_auto_off: 'Włącz automatykę, aby karta znów sterowała nawilżaniem.',
+    hint_no_data: 'Brak odczytu wybranego pokoju.',
+    hint_high: 'Wybrany pokój osiągnął MAX - nawilżacz się wyłączy.',
+    hint_low: 'Wybrany pokój poniżej MIN - nawilżacz się włączy.',
+    hint_ready: 'Wilgotność wybranego pokoju pomiędzy MIN i MAX - bez zmiany.',
+    dial_aria: 'Zakres wilgotności',
+    handle_min_aria: 'Minimalna wilgotność',
+    handle_max_aria: 'Maksymalna wilgotność',
+    room_aria: '{name} {value}',
+  },
+  en: {
+    title: 'Humidity',
+    automation: 'Automation',
+    automation_on: 'On',
+    automation_off: 'Off',
+    fan: 'Fan level',
+    light: 'Light',
+    sound: 'Sound',
+    min: 'MIN',
+    max: 'MAX',
+    dial_sub: 'now · {name}',
+    status_ready: 'Ready',
+    status_low: 'Humidifying',
+    status_high: 'Too humid',
+    status_off: 'Automation off',
+    status_no_data: 'No data',
+    water_ok: 'Water and tank OK',
+    needs_attention: 'Needs attention',
+    no_alerts: 'No alerts',
+    subtitle_prefix: 'Humidifier',
+    alert_water_title: 'Water tank empty',
+    alert_water_body: 'Humidifier paused. Refill the tank to resume humidifying.',
+    alert_water_status: 'No water',
+    alert_fault_title: 'Device fault',
+    alert_fault_body: 'The device reported an error. Check it in the Xiaomi app.',
+    alert_fault_status: 'Fault',
+    alert_sensor_title: 'Humidity sensor unavailable',
+    alert_sensor_body: 'No reading: {name}. Automation is waiting for data.',
+    alert_sensor_status: 'Sensor offline',
+    alert_unavailable_title: 'Device unavailable',
+    alert_unavailable_body: 'The humidifier is not responding. Check the device connection.',
+    alert_unavailable_status: 'Offline',
+    problem_one: '1 problem',
+    problem_many: '{count} problems',
+    problem_many_5: '{count} problems',
+    hint_auto_off: 'Turn automation on to control humidifying again.',
+    hint_no_data: 'No reading from the selected room.',
+    hint_high: 'Selected room reached MAX - the humidifier will turn off.',
+    hint_low: 'Selected room is below MIN - the humidifier will turn on.',
+    hint_ready: 'Selected room humidity is between MIN and MAX - no change.',
+    dial_aria: 'Humidity range',
+    handle_min_aria: 'Minimum humidity',
+    handle_max_aria: 'Maximum humidity',
+    room_aria: '{name} {value}',
+  },
 };
 
 const LIMITS_DEFAULT = { min: 25, max: 80, step: 1, start: 135, sweep: 270 };
@@ -107,7 +167,7 @@ function normalizeRooms(rawRooms) {
 
 function normalizeConfig(config) {
   const source = config && typeof config === 'object' ? config : {};
-  const labels = { ...DEFAULT_LABELS };
+  const labels = {};
   if (source.labels && typeof source.labels === 'object') {
     for (const [key, value] of Object.entries(source.labels)) {
       if (isDefined(value) && typeof value !== 'object') labels[key] = String(value);
@@ -129,6 +189,8 @@ function normalizeConfig(config) {
     device_fault_entity: cfgPick(source, ['device_fault_entity', 'device_fault'], DEFAULTS.device_fault_entity),
     rooms: normalizeRooms(roomSource),
     labels,
+    language: isDefined(source.language) ? String(source.language) : null,
+    translations: source.translations && typeof source.translations === 'object' ? source.translations : null,
   };
   const num = (value, fallback) => {
     const parsed = Number(value);
@@ -143,7 +205,8 @@ function normalizeConfig(config) {
   merged.step = Math.max(0.1, num(merged.step, LIMITS_DEFAULT.step));
   merged.hold_ms = Math.max(200, Math.min(5000, num(merged.hold_ms, 900)));
   for (const key of ['show_automation', 'show_fan', 'show_light', 'show_sound', 'show_thresholds',
-    'show_dial', 'show_status', 'show_alerts', 'show_footer', 'show_rooms', 'hold_to_toggle']) {
+    'show_dial', 'show_status', 'show_alerts', 'show_footer', 'show_rooms', 'hold_to_toggle',
+    'room_hold_to_toggle']) {
     merged[key] = merged[key] !== false;
   }
   merged.labels = labels;
@@ -436,9 +499,11 @@ const CARD_CSS = `
   .status.is-nodata { color: var(--muted); border-style: dashed; }
   .v2-rooms { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--muted); font-size: 12px; }
   .room-chip {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    overflow: hidden;
     min-height: 44px;
     padding: 6px 12px;
     border: 1px solid var(--line);
@@ -450,8 +515,13 @@ const CARD_CSS = `
     font-weight: 600;
     cursor: pointer;
     touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     transition: border-color .15s, background .15s, color .15s;
   }
+  .room-chip > *:not(.hold-fill) { position: relative; z-index: 1; }
+  .room-chip.is-holding { border-color: color-mix(in srgb, var(--water) 80%, white 8%); }
   .room-chip b { color: var(--ink); font-weight: 600; }
   .room-chip:hover { border-color: color-mix(in srgb, var(--water) 45%, var(--line)); color: var(--ink); }
   .room-chip.is-active {
@@ -606,6 +676,10 @@ class HumidifierCard extends HTMLElement {
     this._activeRoomIndex = null;
   }
 
+  static getConfigElement() {
+    return document.createElement('humidifier-card-editor');
+  }
+
   static getStubConfig() {
     return {
       type: 'custom:humidifier-card',
@@ -660,6 +734,34 @@ class HumidifierCard extends HTMLElement {
 
   _isOn(entity) {
     return this._state(entity) === 'on';
+  }
+
+  _language() {
+    const configured = this._config?.language;
+    const useConfigured = isDefined(configured) && String(configured).trim() !== '' && String(configured).trim().toLowerCase() !== 'auto';
+    const raw = useConfigured
+      ? String(configured).trim()
+      : (this._hass?.language || this._hass?.locale?.language || 'en');
+    const base = String(raw || 'en').trim().toLowerCase().replace('_', '-').split('-')[0];
+    return base || 'en';
+  }
+
+  _effectiveLabels() {
+    const lang = this._language();
+    const customRoot = this._config?.translations;
+    let custom = null;
+    if (customRoot && typeof customRoot === 'object') {
+      const raw = customRoot[lang] || customRoot[lang.replace('-', '_')];
+      if (raw && typeof raw === 'object') {
+        custom = raw.labels && typeof raw.labels === 'object' ? { ...raw, ...raw.labels } : raw;
+      }
+    }
+    return {
+      ...TRANSLATIONS.en,
+      ...(TRANSLATIONS[lang] || {}),
+      ...(custom || {}),
+      ...(this._config?.labels || {}),
+    };
   }
 
   _call(domain, service, data) {
@@ -717,7 +819,7 @@ class HumidifierCard extends HTMLElement {
           <div class="v2-body">
             <div class="v2-dial-panel" data-dial-panel>
               <div class="dial-wrap" data-dial-wrap>
-                <svg class="dial-svg" aria-label="Zakres wilgotności" viewBox="0 0 300 300"></svg>
+                <svg class="dial-svg" aria-label="" viewBox="0 0 300 300"></svg>
                 <div class="dial-center">
                   <div class="dial-big"><span data-humidity>--</span><span class="unit">%</span></div>
                   <div class="dial-sub" data-dial-sub></div>
@@ -791,11 +893,13 @@ class HumidifierCard extends HTMLElement {
 
   _buildDial() {
     this._limits = this._cfgLimits();
+    const labels = this._effectiveLabels();
     const cfg = { cx: 150, cy: 150, r: 104, stroke: 12, core: 9.5, halo: 19 };
     this._dialCfg = cfg;
     const svg = this.shadowRoot.querySelector('.dial-svg');
     if (!svg) return;
     svg.setAttribute('viewBox', `0 0 ${cfg.cx * 2} ${cfg.cy * 2}`);
+    svg.setAttribute('aria-label', labels.dial_aria);
     svg.innerHTML = `
       <defs>
         <linearGradient id="dial-grad" x1="0%" y1="100%" x2="100%" y2="0%">
@@ -808,7 +912,7 @@ class HumidifierCard extends HTMLElement {
       ${this._config.rooms.map((_, i) => `<circle class="dial-dot" data-reading="${i}" r="3.3"></circle>`).join('')}
       ${['min', 'max'].map((h) => `
         <g class="dial-handle" data-handle="${h}" tabindex="0" role="slider"
-           aria-label="${h === 'min' ? 'Minimalna wilgotność' : 'Maksymalna wilgotność'}">
+           aria-label="${h === 'min' ? labels.handle_min_aria : labels.handle_max_aria}">
           <circle class="handle-halo" r="${cfg.halo}"></circle>
           <circle class="handle-core" r="${cfg.core}"></circle>
         </g>`).join('')}
@@ -831,11 +935,17 @@ class HumidifierCard extends HTMLElement {
       el.type = 'button';
       el.className = 'room-chip';
       el.dataset.room = String(index);
-      el.addEventListener('click', () => this._selectRoom(index));
+      const holdFill = document.createElement('span');
+      holdFill.className = 'hold-fill';
+      holdFill.setAttribute('aria-hidden', 'true');
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'room-name';
       const nameNode = document.createTextNode('');
+      nameSpan.append(nameNode);
       const valueSpan = document.createElement('b');
       valueSpan.dataset.roomValue = String(index);
-      el.append(nameNode, valueSpan);
+      el.append(holdFill, nameSpan, valueSpan);
+      this._bindHoldButton(el, this._config.room_hold_to_toggle, () => this._selectRoom(index));
       holder.append(el);
       return { ...room, index, el, nameNode, valueSpan };
     });
@@ -878,52 +988,54 @@ class HumidifierCard extends HTMLElement {
     }
   }
 
-  _attachEvents() {
-    const root = this._root;
-    const autoBtn = root.querySelector('[data-auto]');
-    const dialSvg = this._svg;
-
-    autoBtn.addEventListener('pointerdown', (ev) => {
-      if (!this._config.hold_to_toggle) return;
+  _bindHoldButton(el, holdMode, action) {
+    if (!holdMode) {
+      el.addEventListener('click', action);
+      return;
+    }
+    el.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       ev.preventDefault();
-      autoBtn.focus({ preventScroll: true });
-      if (autoBtn.setPointerCapture) {
-        try { autoBtn.setPointerCapture(ev.pointerId); } catch (_) {}
+      el.focus({ preventScroll: true });
+      if (el.setPointerCapture) {
+        try { el.setPointerCapture(ev.pointerId); } catch (_) {}
       }
-      this._startHold();
+      this._startHold(el, action);
     });
     const endPointer = (ev) => {
-      this._cancelHold();
-      if (ev && autoBtn.hasPointerCapture && autoBtn.hasPointerCapture(ev.pointerId)) {
-        try { autoBtn.releasePointerCapture(ev.pointerId); } catch (_) {}
+      this._cancelHold(el);
+      if (ev && el.hasPointerCapture && el.hasPointerCapture(ev.pointerId)) {
+        try { el.releasePointerCapture(ev.pointerId); } catch (_) {}
       }
     };
-    autoBtn.addEventListener('pointerup', endPointer);
-    autoBtn.addEventListener('pointercancel', endPointer);
-    autoBtn.addEventListener('lostpointercapture', () => this._cancelHold());
-    autoBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
-    autoBtn.addEventListener('click', () => {
-      if (this._config.hold_to_toggle) return;
-      this._toggleAuto();
-    });
-    autoBtn.addEventListener('keydown', (ev) => {
-      if (!this._config.hold_to_toggle) return;
+    el.addEventListener('pointerup', endPointer);
+    el.addEventListener('pointercancel', endPointer);
+    el.addEventListener('lostpointercapture', () => this._cancelHold(el));
+    el.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    el.addEventListener('click', (ev) => ev.preventDefault());
+    el.addEventListener('keydown', (ev) => {
       if (ev.key !== ' ' && ev.key !== 'Enter') return;
       if (ev.repeat) {
         ev.preventDefault();
         return;
       }
       ev.preventDefault();
-      this._startHold();
+      this._startHold(el, action);
     });
-    autoBtn.addEventListener('keyup', (ev) => {
-      if (!this._config.hold_to_toggle) return;
+    el.addEventListener('keyup', (ev) => {
       if (ev.key !== ' ' && ev.key !== 'Enter') return;
       ev.preventDefault();
-      this._cancelHold();
+      this._cancelHold(el);
     });
-    autoBtn.addEventListener('blur', () => this._cancelHold());
+    el.addEventListener('blur', () => this._cancelHold(el));
+  }
+
+  _attachEvents() {
+    const root = this._root;
+    const autoBtn = root.querySelector('[data-auto]');
+    const dialSvg = this._svg;
+
+    this._bindHoldButton(autoBtn, this._config.hold_to_toggle, () => this._toggleAuto());
 
     for (const key of ['light', 'sound']) {
       const btn = root.querySelector(`[data-${key}]`);
@@ -1026,21 +1138,20 @@ class HumidifierCard extends HTMLElement {
     this._update();
   }
 
-  _startHold() {
+  _startHold(target, action) {
     if (this._hold) return;
-    const autoBtn = this._root.querySelector('[data-auto]');
-    autoBtn.classList.add('is-holding');
-    autoBtn.style.setProperty('--hold', '0%');
-    this._hold = { start: performance.now(), raf: 0 };
+    target.classList.add('is-holding');
+    target.style.setProperty('--hold', '0%');
+    this._hold = { start: performance.now(), raf: 0, target };
     const tick = (now) => {
       if (!this._hold) return;
       const p = Math.min(1, (now - this._hold.start) / this._config.hold_ms);
-      autoBtn.style.setProperty('--hold', `${(p * 100).toFixed(1)}%`);
+      target.style.setProperty('--hold', `${(p * 100).toFixed(1)}%`);
       if (p >= 1) {
         this._hold = null;
-        autoBtn.classList.remove('is-holding');
-        autoBtn.style.setProperty('--hold', '0%');
-        this._toggleAuto();
+        target.classList.remove('is-holding');
+        target.style.setProperty('--hold', '0%');
+        action();
         return;
       }
       this._hold.raf = requestAnimationFrame(tick);
@@ -1048,14 +1159,15 @@ class HumidifierCard extends HTMLElement {
     this._hold.raf = requestAnimationFrame(tick);
   }
 
-  _cancelHold() {
+  _cancelHold(target = null) {
     if (!this._hold) return;
+    if (target && this._hold.target !== target) return;
     cancelAnimationFrame(this._hold.raf);
+    const el = this._hold.target;
     this._hold = null;
-    const autoBtn = this._root?.querySelector('[data-auto]');
-    if (autoBtn) {
-      autoBtn.classList.remove('is-holding');
-      autoBtn.style.setProperty('--hold', '0%');
+    if (el) {
+      el.classList.remove('is-holding');
+      el.style.setProperty('--hold', '0%');
     }
   }
 
@@ -1135,8 +1247,7 @@ class HumidifierCard extends HTMLElement {
     }
   }
 
-  _roomModel() {
-    const labels = this._config.labels;
+  _roomModel(labels) {
     return this._config.rooms.map((room, index) => {
       const state = this._state(room.entity);
       const stateObj = this._stateObj(room.entity);
@@ -1161,9 +1272,8 @@ class HumidifierCard extends HTMLElement {
     return rooms.find((room) => room.visible) || rooms[0] || null;
   }
 
-  _buildAlerts(rooms) {
+  _buildAlerts(rooms, labels) {
     const cfg = this._config;
-    const labels = cfg.labels;
     const alerts = [];
     const add = (alert) => alerts.push(alert);
 
@@ -1218,9 +1328,8 @@ class HumidifierCard extends HTMLElement {
     return alerts;
   }
 
-  _computeStatus(activeRoom, alerts) {
+  _computeStatus(activeRoom, alerts, labels) {
     const cfg = this._config;
-    const labels = cfg.labels;
     if (alerts.length) {
       const status = alerts.length === 1 ? alerts[0].status : pluralProblems(alerts.length, labels);
       return {
@@ -1233,30 +1342,30 @@ class HumidifierCard extends HTMLElement {
       return {
         key: 'off',
         label: labels.status_off,
-        hint: 'Włącz automatykę, aby karta znów sterowała nawilżaniem.',
+        hint: labels.hint_auto_off,
       };
     }
     if (!activeRoom || activeRoom.value === null) {
-      return { key: 'nodata', label: labels.status_no_data, hint: 'Brak odczytu wybranego pokoju.' };
+      return { key: 'nodata', label: labels.status_no_data, hint: labels.hint_no_data };
     }
     if (activeRoom.value >= this._max) {
       return {
         key: 'high',
         label: labels.status_high,
-        hint: 'Wybrany pokój osiągnął MAX - nawilżacz się wyłączy.',
+        hint: labels.hint_high,
       };
     }
     if (activeRoom.value < this._min) {
       return {
         key: 'low',
         label: labels.status_low,
-        hint: 'Wybrany pokój poniżej MIN - nawilżacz się włączy.',
+        hint: labels.hint_low,
       };
     }
     return {
       key: 'ready',
       label: labels.status_ready,
-      hint: 'Wilgotność wybranego pokoju pomiędzy MIN i MAX - bez zmiany.',
+      hint: labels.hint_ready,
     };
   }
 
@@ -1269,6 +1378,10 @@ class HumidifierCard extends HTMLElement {
   _renderDial() {
     if (!this._svg || !this._handleEls) return;
     const cfg = this._dialCfg;
+    const labels = this._labels || this._effectiveLabels();
+    this._svg.setAttribute('aria-label', labels.dial_aria);
+    this._handleEls.min?.setAttribute('aria-label', labels.handle_min_aria);
+    this._handleEls.max?.setAttribute('aria-label', labels.handle_max_aria);
     const range = this._svg.querySelector('.dial-range');
     range.setAttribute('d', this._arcPath(cfg.cx, cfg.cy, cfg.r, this._valueToAngle(this._min), this._valueToAngle(this._max)));
     for (const h of ['min', 'max']) {
@@ -1300,19 +1413,20 @@ class HumidifierCard extends HTMLElement {
   _update() {
     if (!this._built || !this._config || !this._hass) return;
     const cfg = this._config;
-    const labels = cfg.labels;
+    const labels = this._effectiveLabels();
+    this._labels = labels;
     const root = this._root;
 
     this._syncFromHass();
-    const rooms = this._roomModel();
+    const rooms = this._roomModel(labels);
     this._roomState = rooms;
     const activeRoom = this._resolveActiveRoom(rooms);
     this._activeRoomIndex = activeRoom ? activeRoom.index : null;
     const activeValue = activeRoom ? activeRoom.value : null;
-    const alerts = this._buildAlerts(rooms);
-    const status = this._computeStatus(activeRoom, alerts);
+    const alerts = this._buildAlerts(rooms, labels);
+    const status = this._computeStatus(activeRoom, alerts, labels);
 
-    root.querySelector('[data-title]').textContent = cfg.title;
+    root.querySelector('[data-title]').textContent = isDefined(cfg.title) && String(cfg.title) !== '' ? String(cfg.title) : labels.title;
     const visibleRooms = rooms.filter((room) => room.visible);
     let subtitle = cfg.subtitle;
     if (subtitle === undefined || subtitle === null) {
@@ -1360,7 +1474,8 @@ class HumidifierCard extends HTMLElement {
         room.valueSpan.textContent = model.value === null ? '--' : `${formatNumber(model.value)}%`;
         room.el.classList.toggle('is-active', active);
         room.el.setAttribute('aria-pressed', String(active));
-        room.el.setAttribute('aria-label', `${model.name} ${model.value === null ? '--' : `${formatNumber(model.value)}%`}`);
+        const roomValue = model.value === null ? '--' : `${formatNumber(model.value)}%`;
+        room.el.setAttribute('aria-label', labels.room_aria.replace('{name}', model.name).replace('{value}', roomValue));
       }
       room.el.disabled = !cfg.room_entity;
     }
@@ -1453,6 +1568,507 @@ class HumidifierCard extends HTMLElement {
   }
 }
 
+const EDITOR_TRANSLATIONS = {
+  pl: {
+    card: 'Karta',
+    title: 'Tytuł',
+    title_placeholder: 'Domyślnie z języka HA',
+    subtitle: 'Podtytuł',
+    subtitle_auto: 'Automatyczny',
+    subtitle_custom: 'Własny',
+    subtitle_hidden: 'Ukryty',
+    language: 'Język',
+    language_auto: 'Automatyczny (HA)',
+    accent_placeholder: 'Kolor z motywu HA',
+    language_hint: 'Puste = język Home Assistant. Wpisz kod języka, np. de, aby użyć własnych tłumaczeń.',
+    accent_color: 'Kolor akcentu',
+    entities: 'Encje',
+    entity_humidifier: 'Nawilżacz',
+    entity_automation: 'Helper automatyki',
+    entity_room: 'Helper pokoju',
+    entity_fan: 'Poziom nawiewu',
+    entity_light: 'Podświetlenie',
+    entity_sound: 'Dźwięk',
+    entity_min: 'Helper MIN',
+    entity_max: 'Helper MAX',
+    entity_water: 'Brak wody',
+    entity_fault: 'Usterka',
+    rooms: 'Pokoje',
+    room_name: 'Nazwa',
+    room_entity: 'Encja czujnika',
+    room_visible: 'Widoczny',
+    add_room: 'Dodaj pokój',
+    remove: 'Usuń',
+    rooms_hint: 'Nazwy pokoi muszą odpowiadać opcjom input_select.humidifier_room.',
+    sections: 'Sekcje',
+    show_automation: 'Automatyka',
+    show_fan: 'Poziom nawiewu',
+    show_light: 'Podświetlenie',
+    show_sound: 'Dźwięk',
+    show_thresholds: 'MIN/MAX',
+    show_dial: 'Tarcza',
+    show_status: 'Status',
+    show_alerts: 'Alerty',
+    show_footer: 'Stopka',
+    show_rooms: 'Pokoje',
+    behavior: 'Zachowanie',
+    hold_to_toggle: 'Automatyka wymaga przytrzymania',
+    room_hold_to_toggle: 'Zmiana pokoju wymaga przytrzymania',
+    hold_ms: 'Czas przytrzymania (ms)',
+    min_value: 'Minimum skali',
+    max_value: 'Maksimum skali',
+    step: 'Krok',
+    fan_levels: 'Poziomy nawiewu',
+    fan_value: 'Wartość',
+    fan_label: 'Etykieta',
+    add_fan: 'Dodaj poziom',
+    fan_hint: 'Poziom 4 jest zawsze ukryty.',
+    advanced: 'Zaawansowane',
+    labels_json: 'Nadpisania etykiet (JSON)',
+    translations_json: 'Tłumaczenia (JSON)',
+    invalid_json: 'Nieprawidłowy JSON',
+    labels_hint: 'Obiekt JSON z nadpisaniami etykiet, np. {"title": "Wilgotność"}.',
+    translations_hint: 'Obiekt JSON według kodu języka, np. {"de": {"title": "Luftfeuchtigkeit", ...}}.',
+  },
+  en: {
+    card: 'Card',
+    title: 'Title',
+    title_placeholder: 'Default from HA language',
+    subtitle: 'Subtitle',
+    subtitle_auto: 'Automatic',
+    subtitle_custom: 'Custom',
+    subtitle_hidden: 'Hidden',
+    language: 'Language',
+    language_auto: 'Automatic (HA)',
+    accent_placeholder: 'HA theme color',
+    language_hint: 'Empty = Home Assistant language. Enter a code such as de to use custom translations.',
+    accent_color: 'Accent color',
+    entities: 'Entities',
+    entity_humidifier: 'Humidifier',
+    entity_automation: 'Automation helper',
+    entity_room: 'Room helper',
+    entity_fan: 'Fan level',
+    entity_light: 'Indicator light',
+    entity_sound: 'Sound',
+    entity_min: 'MIN helper',
+    entity_max: 'MAX helper',
+    entity_water: 'Water shortage',
+    entity_fault: 'Device fault',
+    rooms: 'Rooms',
+    room_name: 'Name',
+    room_entity: 'Sensor entity',
+    room_visible: 'Visible',
+    add_room: 'Add room',
+    remove: 'Remove',
+    rooms_hint: 'Room names must match the options of input_select.humidifier_room.',
+    sections: 'Sections',
+    show_automation: 'Automation',
+    show_fan: 'Fan level',
+    show_light: 'Indicator light',
+    show_sound: 'Sound',
+    show_thresholds: 'MIN/MAX',
+    show_dial: 'Dial',
+    show_status: 'Status',
+    show_alerts: 'Alerts',
+    show_footer: 'Footer',
+    show_rooms: 'Rooms',
+    behavior: 'Behavior',
+    hold_to_toggle: 'Automation requires holding',
+    room_hold_to_toggle: 'Room change requires holding',
+    hold_ms: 'Hold duration (ms)',
+    min_value: 'Scale minimum',
+    max_value: 'Scale maximum',
+    step: 'Step',
+    fan_levels: 'Fan levels',
+    fan_value: 'Value',
+    fan_label: 'Label',
+    add_fan: 'Add level',
+    fan_hint: 'Level 4 is always hidden.',
+    advanced: 'Advanced',
+    labels_json: 'Label overrides (JSON)',
+    translations_json: 'Translations (JSON)',
+    invalid_json: 'Invalid JSON',
+    labels_hint: 'JSON object of label overrides, e.g. {"title": "Humidity"}.',
+    translations_hint: 'JSON object keyed by language code, e.g. {"de": {"title": "Luftfeuchtigkeit", ...}}.',
+  },
+};
+
+const EDITOR_ENTITY_FIELDS = [
+  ['humidifier_entity', 'entity_humidifier'],
+  ['automation_entity', 'entity_automation'],
+  ['room_entity', 'entity_room'],
+  ['fan_entity', 'entity_fan'],
+  ['light_entity', 'entity_light'],
+  ['sound_entity', 'entity_sound'],
+  ['min_humidity_entity', 'entity_min'],
+  ['max_humidity_entity', 'entity_max'],
+  ['water_shortage_entity', 'entity_water'],
+  ['device_fault_entity', 'entity_fault'],
+];
+
+const EDITOR_SECTION_FLAGS = [
+  'show_automation', 'show_fan', 'show_light', 'show_sound', 'show_thresholds',
+  'show_dial', 'show_status', 'show_alerts', 'show_footer', 'show_rooms',
+];
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+class HumidifierCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._config = null;
+    this._hass = null;
+    this._built = false;
+    this._lastLang = null;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._built) {
+      this._render();
+    } else if (this._language() !== this._lastLang) {
+      this._render();
+    }
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  setConfig(config) {
+    const next = config && typeof config === 'object' ? JSON.parse(JSON.stringify(config)) : {};
+    if (this._config && JSON.stringify(this._config) === JSON.stringify(next)) return;
+    this._config = next;
+    this._render();
+  }
+
+  _language() {
+    const configured = this._config?.language;
+    const useConfigured = isDefined(configured) && String(configured).trim() !== '' && String(configured).trim().toLowerCase() !== 'auto';
+    const raw = useConfigured ? String(configured).trim() : (this._hass?.language || this._hass?.locale?.language || 'en');
+    const base = String(raw || 'en').trim().toLowerCase().replace('_', '-').split('-')[0];
+    return TRANSLATIONS[base] ? base : 'en';
+  }
+
+  _t() {
+    const lang = this._language();
+    return { ...EDITOR_TRANSLATIONS.en, ...(EDITOR_TRANSLATIONS[lang] || {}) };
+  }
+
+  _rooms() {
+    const raw = this._config?.rooms;
+    if (Array.isArray(raw)) return raw;
+    return DEFAULTS.rooms.map((room) => ({ ...room }));
+  }
+
+  _fanLevels() {
+    const raw = this._config?.fan_levels;
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => {
+      if (item && typeof item === 'object') return { value: String(item.value ?? ''), label: String(item.label ?? '') };
+      return { value: String(item), label: '' };
+    });
+  }
+
+  _entityOptions() {
+    const states = this._hass?.states || {};
+    return Object.keys(states).sort().map((id) => `<option value="${escapeHtml(id)}"></option>`).join('');
+  }
+
+  _field(labelKey, key, value, type, placeholder, t) {
+    return `<label class="field"><span data-field="${escapeHtml(key)}">${escapeHtml(t[labelKey] || labelKey)}</span><input data-key="${escapeHtml(key)}" type="${type}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder || '')}" autocomplete="off"></label>`;
+  }
+
+  _render() {
+    if (!this._config) return;
+    const t = this._t();
+    const cfg = this._config;
+    const rooms = this._rooms();
+    const fanLevels = this._fanLevels();
+    const subtitleMode = cfg.subtitle === false || cfg.subtitle === '' ? 'hidden' : (typeof cfg.subtitle === 'string' ? 'custom' : 'auto');
+    const subtitleValue = typeof cfg.subtitle === 'string' ? cfg.subtitle : '';
+    const currentLanguage = isDefined(cfg.language) && String(cfg.language).toLowerCase() !== 'auto' ? String(cfg.language) : '';
+    const languageOptions = [['pl', 'Polski'], ['en', 'English']]
+      .map(([code, label]) => `<option value="${escapeHtml(code)}">${escapeHtml(label)}</option>`).join('');
+    const entities = EDITOR_ENTITY_FIELDS.map(([key, labelKey]) => {
+      const value = isDefined(cfg[key]) ? String(cfg[key]) : '';
+      const field = this._field(labelKey, key, value, 'text', DEFAULTS[key] || '', t);
+      return field.replace('<input ', '<input list="humidifier-card-entities" ');
+    }).join('');
+    const roomRows = rooms.map((room, index) => `
+      <div class="row" data-room-row data-room-index="${index}">
+        <input class="grow" data-room-field="name" aria-label="${escapeHtml(t.room_name)}" value="${escapeHtml(room?.name ?? '')}" placeholder="${escapeHtml(t.room_name)}" autocomplete="off">
+        <input class="grow" data-room-field="entity" aria-label="${escapeHtml(t.room_entity)}" list="humidifier-card-entities" value="${escapeHtml(room?.entity ?? '')}" placeholder="${escapeHtml(t.room_entity)}" autocomplete="off">
+        <label class="check"><input type="checkbox" data-room-field="visible"${room?.visible !== false ? ' checked' : ''}> ${escapeHtml(t.room_visible)}</label>
+        <button type="button" class="small" data-remove-room>${escapeHtml(t.remove)}</button>
+      </div>`).join('');
+    const fanRows = fanLevels.map((level, index) => `
+      <div class="row" data-fan-row data-fan-index="${index}">
+        <input class="grow" data-fan-field="value" value="${escapeHtml(level.value)}" placeholder="${escapeHtml(t.fan_value)}" autocomplete="off">
+        <input class="grow" data-fan-field="label" value="${escapeHtml(level.label)}" placeholder="${escapeHtml(t.fan_label)}" autocomplete="off">
+        <button type="button" class="small" data-remove-fan>${escapeHtml(t.remove)}</button>
+      </div>`).join('');
+    const sectionChecks = EDITOR_SECTION_FLAGS.map((key) => `
+      <label class="check"><input type="checkbox" data-bool="${key}"${cfg[key] !== false ? ' checked' : ''}> ${escapeHtml(t[key] || key)}</label>`).join('');
+    const checkbox = (key, labelKey) => `<label class="check"><input type="checkbox" data-bool="${key}"${cfg[key] !== false ? ' checked' : ''}> ${escapeHtml(t[labelKey] || labelKey)}</label>`;
+    const labelsJson = JSON.stringify(cfg.labels && typeof cfg.labels === 'object' ? cfg.labels : {}, null, 2);
+    const translationsJson = JSON.stringify(cfg.translations && typeof cfg.translations === 'object' ? cfg.translations : {}, null, 2);
+    const num = (key, fallback) => isDefined(cfg[key]) ? cfg[key] : fallback;
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; color: var(--primary-text-color, #212121); font: inherit; }
+        .editor { display: flex; flex-direction: column; gap: 4px; }
+        .section { padding: 12px 0; border-top: 1px solid var(--divider-color, #e0e0e0); }
+        .section:first-child { border-top: 0; padding-top: 0; }
+        .entities-grid { grid-template-columns: 1fr; }
+        h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+        .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--secondary-text-color, #616161); }
+        input[type="text"], input[type="number"], select, textarea {
+          box-sizing: border-box; width: 100%; min-height: 36px; padding: 8px 9px;
+          border: 1px solid var(--divider-color, #bdbdbd); border-radius: 8px;
+          background: var(--card-background-color, #fff); color: var(--primary-text-color, #212121); font: inherit;
+        }
+        textarea { min-height: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: vertical; }
+        input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 1px; }
+        .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+        .row .grow { flex: 1 1 150px; width: auto; }
+        .check { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 12px; color: var(--primary-text-color, #212121); }
+        .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+        button.small { min-height: 34px; padding: 6px 10px; border: 1px solid var(--divider-color, #bdbdbd); border-radius: 8px; background: transparent; color: var(--primary-text-color, #212121); font: inherit; font-size: 12px; cursor: pointer; }
+        button.small:hover { border-color: var(--primary-color, #03a9f4); }
+        .hint { margin: 4px 0 0; color: var(--secondary-text-color, #757575); font-size: 11px; line-height: 1.35; }
+        .error { min-height: 16px; color: var(--error-color, #c62828); font-size: 11px; }
+        details > summary { cursor: pointer; font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+        .subtitle-text[hidden] { display: none; }
+      </style>
+      <div class="editor">
+        <datalist id="humidifier-card-entities">${this._entityOptions()}</datalist>
+        <datalist id="humidifier-card-languages">${languageOptions}</datalist>
+        <section class="section" data-section="card">
+          <h3>${escapeHtml(t.card)}</h3>
+          <div class="grid">
+            ${this._field('title', 'title', isDefined(cfg.title) ? cfg.title : '', 'text', t.title_placeholder, t)}
+            <label class="field"><span data-field="subtitle_mode">${escapeHtml(t.subtitle)}</span>
+              <select data-subtitle-mode>
+                <option value="auto"${subtitleMode === 'auto' ? ' selected' : ''}>${escapeHtml(t.subtitle_auto)}</option>
+                <option value="custom"${subtitleMode === 'custom' ? ' selected' : ''}>${escapeHtml(t.subtitle_custom)}</option>
+                <option value="hidden"${subtitleMode === 'hidden' ? ' selected' : ''}>${escapeHtml(t.subtitle_hidden)}</option>
+              </select>
+            </label>
+            <label class="field subtitle-text" data-subtitle-text${subtitleMode === 'custom' ? '' : ' hidden'}><span data-field="subtitle">${escapeHtml(t.subtitle)}</span>
+              <input data-key="subtitle" type="text" value="${escapeHtml(subtitleValue)}" placeholder="" autocomplete="off">
+            </label>
+            <label class="field"><span data-field="language">${escapeHtml(t.language)}</span>
+              <input data-key="language" list="humidifier-card-languages" value="${escapeHtml(currentLanguage)}" placeholder="${escapeHtml(t.language_auto)}" autocomplete="off">
+            </label>
+            ${this._field('accent_color', 'accent_color', isDefined(cfg.accent_color) ? cfg.accent_color : '', 'text', t.accent_placeholder, t)}
+          </div>
+          <p class="hint">${escapeHtml(t.language_hint)}</p>
+        </section>
+        <section class="section" data-section="entities">
+          <h3>${escapeHtml(t.entities)}</h3>
+          <div class="grid entities-grid">${entities}</div>
+        </section>
+        <section class="section" data-section="rooms">
+          <h3>${escapeHtml(t.rooms)}</h3>
+          <div data-rooms-list>${roomRows}</div>
+          <button type="button" class="small" data-add-room>${escapeHtml(t.add_room)}</button>
+          <p class="hint">${escapeHtml(t.rooms_hint)}</p>
+        </section>
+        <section class="section" data-section="sections">
+          <h3>${escapeHtml(t.sections)}</h3>
+          <div class="checks">${sectionChecks}</div>
+        </section>
+        <section class="section" data-section="behavior">
+          <h3>${escapeHtml(t.behavior)}</h3>
+          <div class="checks">${checkbox('hold_to_toggle', 'hold_to_toggle')}${checkbox('room_hold_to_toggle', 'room_hold_to_toggle')}</div>
+          <div class="grid" style="margin-top:10px">
+            ${this._field('hold_ms', 'hold_ms', num('hold_ms', DEFAULTS.hold_ms), 'number', '900', t)}
+            ${this._field('min_value', 'min_value', num('min_value', DEFAULTS.min_value), 'number', '25', t)}
+            ${this._field('max_value', 'max_value', num('max_value', DEFAULTS.max_value), 'number', '80', t)}
+            ${this._field('step', 'step', num('step', DEFAULTS.step), 'number', '1', t)}
+          </div>
+        </section>
+        <section class="section" data-section="fan_levels">
+          <h3>${escapeHtml(t.fan_levels)}</h3>
+          <div data-fan-list>${fanRows}</div>
+          <button type="button" class="small" data-add-fan>${escapeHtml(t.add_fan)}</button>
+          <p class="hint">${escapeHtml(t.fan_hint)}</p>
+        </section>
+        <details class="section" data-section="advanced">
+          <summary>${escapeHtml(t.advanced)}</summary>
+          <label class="field"><span>${escapeHtml(t.labels_json)}</span><textarea data-json="labels">${escapeHtml(labelsJson)}</textarea></label>
+          <div class="error" data-error="labels"></div>
+          <p class="hint">${escapeHtml(t.labels_hint)}</p>
+          <label class="field"><span>${escapeHtml(t.translations_json)}</span><textarea data-json="translations">${escapeHtml(translationsJson)}</textarea></label>
+          <div class="error" data-error="translations"></div>
+          <p class="hint">${escapeHtml(t.translations_hint)}</p>
+        </details>
+      </div>`;
+    this._lastLang = this._language();
+    this._built = true;
+    if (!this._eventsBound) {
+      this._eventsBound = true;
+      this.shadowRoot.addEventListener('change', (ev) => this._onChange(ev));
+      this.shadowRoot.addEventListener('click', (ev) => this._onClick(ev));
+    }
+  }
+
+  _parseJson(target) {
+    const key = target.dataset.json;
+    const error = this.shadowRoot.querySelector(`[data-error="${key}"]`);
+    const raw = target.value.trim();
+    try {
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('object required');
+      if (error) error.textContent = '';
+      return { key, parsed };
+    } catch (_) {
+      if (error) error.textContent = this._t().invalid_json;
+      return null;
+    }
+  }
+
+  _ensureRooms() {
+    if (!Array.isArray(this._config.rooms)) this._config.rooms = this._rooms().map((room) => ({ ...room }));
+    return this._config.rooms;
+  }
+
+  _ensureFanLevels() {
+    if (!Array.isArray(this._config.fan_levels)) this._config.fan_levels = this._fanLevels().map((level) => ({ ...level }));
+    return this._config.fan_levels;
+  }
+
+  _onChange(ev) {
+    const target = ev.target;
+    if (!target || !this._config) return;
+    if (target.dataset.key) {
+      const key = target.dataset.key;
+      if (key === 'subtitle') {
+        if (target.value.trim() === '') delete this._config.subtitle;
+        else this._config.subtitle = target.value;
+      } else if (['hold_ms', 'min_value', 'max_value', 'step'].includes(key)) {
+        const value = Number(target.value);
+        if (target.value.trim() === '') delete this._config[key];
+        else if (Number.isFinite(value)) this._config[key] = value;
+      } else if (target.value === '') {
+        delete this._config[key];
+      } else {
+        this._config[key] = target.value;
+      }
+      if (key === 'language') {
+        if (target.value === '') delete this._config.language;
+        else this._config.language = target.value;
+      }
+      this._emit();
+      return;
+    }
+    if (target.dataset.subtitleMode) {
+      const mode = target.dataset.subtitleMode;
+      if (mode === 'hidden') this._config.subtitle = false;
+      else if (mode === 'auto') delete this._config.subtitle;
+      else if (typeof this._config.subtitle !== 'string') this._config.subtitle = '';
+      const text = this.shadowRoot.querySelector('[data-subtitle-text]');
+      if (text) text.hidden = mode !== 'custom';
+      this._emit();
+      return;
+    }
+    if (target.dataset.bool) {
+      this._config[target.dataset.bool] = Boolean(target.checked);
+      this._emit();
+      return;
+    }
+    if (target.dataset.json) {
+      const parsed = this._parseJson(target);
+      if (!parsed) return;
+      if (Object.keys(parsed.parsed).length === 0) delete this._config[parsed.key];
+      else this._config[parsed.key] = parsed.parsed;
+      this._emit();
+      return;
+    }
+    if (target.dataset.roomField) {
+      const row = target.closest('[data-room-row]');
+      const index = Number(row?.dataset.roomIndex);
+      const rooms = this._ensureRooms();
+      if (!rooms[index]) return;
+      if (target.dataset.roomField === 'visible') rooms[index].visible = Boolean(target.checked);
+      else rooms[index][target.dataset.roomField] = target.value;
+      this._emit();
+      return;
+    }
+    if (target.dataset.fanField) {
+      const row = target.closest('[data-fan-row]');
+      const index = Number(row?.dataset.fanIndex);
+      const levels = this._ensureFanLevels();
+      if (!levels[index]) return;
+      levels[index][target.dataset.fanField] = target.value;
+      this._emit();
+    }
+  }
+
+  _onClick(ev) {
+    const target = ev.target?.closest?.('button');
+    if (!target || !this._config) return;
+    if (target.hasAttribute('data-add-room')) {
+      const rooms = this._ensureRooms();
+      rooms.push({ entity: '', name: '', visible: true });
+      this._render();
+      this._emit();
+      return;
+    }
+    if (target.hasAttribute('data-remove-room')) {
+      const row = target.closest('[data-room-row]');
+      const index = Number(row?.dataset.roomIndex);
+      const rooms = this._ensureRooms();
+      if (Number.isInteger(index) && rooms[index]) {
+        rooms.splice(index, 1);
+        this._render();
+        this._emit();
+      }
+      return;
+    }
+    if (target.hasAttribute('data-add-fan')) {
+      const levels = this._ensureFanLevels();
+      levels.push({ value: '', label: '' });
+      this._render();
+      this._emit();
+      return;
+    }
+    if (target.hasAttribute('data-remove-fan')) {
+      const row = target.closest('[data-fan-row]');
+      const index = Number(row?.dataset.fanIndex);
+      const levels = this._ensureFanLevels();
+      if (Number.isInteger(index) && levels[index]) {
+        levels.splice(index, 1);
+        this._render();
+        this._emit();
+      }
+    }
+  }
+
+  _emit() {
+    if (!this._config) return;
+    const config = JSON.parse(JSON.stringify(this._config));
+    this._config = config;
+    this.dispatchEvent(new CustomEvent('config-changed', {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+}
+
+if (!customElements.get('humidifier-card-editor')) {
+  customElements.define('humidifier-card-editor', HumidifierCardEditor);
+}
+
 function DEFAULT_ROOMS_FOR_STUB() {
   return DEFAULTS.rooms.map((room) => ({ ...room }));
 }
@@ -1466,7 +2082,7 @@ if (!window.customCards.some((card) => card.type === 'humidifier-card')) {
   window.customCards.push({
     type: 'humidifier-card',
     name: 'Humidifier Card',
-    description: 'Responsive humidifier card with active room selector, dual humidity range, automation hold/click mode, fan levels 1-3 and alert states.',
+    description: 'Responsive humidifier card with active room selector, translations, visual editor, MIN/MAX dial, automation hold/click control, fan levels 1-3 and alert states.',
     preview: true,
   });
 }

@@ -38,6 +38,11 @@ section, label and gesture can be overridden.
 
 ## Configuration
 
+The card can be configured through the Home Assistant visual card editor
+(Edit dashboard > Edit card). The editor covers card text, entities, rooms,
+visible sections, hold behavior, thresholds, fan levels, labels overrides and
+custom translations. YAML remains available for the same options.
+
 ### Entities
 
 Every entity key is optional and defaults to the entities below. Pass
@@ -92,7 +97,8 @@ first configured room.
 |---|---|---|
 | `show_automation` | `true` | Show the automation pill |
 | `hold_to_toggle` | `true` | Require press-and-hold for automation |
-| `hold_ms` | `900` | Hold duration in milliseconds (200-5000) |
+| `room_hold_to_toggle` | `true` | Require press-and-hold for room selection |
+| `hold_ms` | `900` | Hold duration in milliseconds (200-5000), shared by automation and rooms |
 | `show_fan` | `true` | Show fan level control |
 | `fan_levels` | device options minus Level4 | Custom fan levels |
 | `show_light` | `true` | Show indicator light toggle |
@@ -123,10 +129,31 @@ fan_levels:
 `Level4` (automatic mode) is always filtered out, including if the device
 reports it or it is accidentally added to `fan_levels`.
 
+### Language and translations
+
+The card uses the Home Assistant instance language automatically. Built-in
+translations are Polish (`pl`) and English (`en`); other languages fall back
+to English until custom translations are supplied.
+
+```yaml
+language: null        # null or "auto" = use hass.language; "pl", "en" or a custom code
+translations:
+  de:
+    title: Luftfeuchtigkeit
+    automation: Automatik
+    status_ready: Bereit
+    dial_sub: "jetzt · {name}"
+labels:
+  title: Eigener Titel   # legacy per-key overrides always win
+```
+
+Every key shown in the labels list below can be overridden in `translations`
+for a language or in `labels` for the current config.
+
 ### Text and labels
 
 ```yaml
-title: Wilgotność
+title: null           # null = translated title from HA language
 subtitle: null        # null = auto from visible rooms; false or "" hides it
 labels:
   automation: Automatyka
@@ -137,7 +164,7 @@ labels:
   sound: Dźwięk
   min: MIN
   max: MAX
-  dial_sub: teraz · {name}
+  dial_sub: "teraz · {name}"   # en default: "now · {name}"
   status_ready: W gotowości
   status_low: Nawilżanie
   status_high: Zbyt wilgotno
@@ -162,16 +189,30 @@ labels:
   problem_one: 1 problem
   problem_many: "{count} problemy"
   problem_many_5: "{count} problemów"
+  hint_auto_off: Włącz automatykę, aby karta znów sterowała nawilżaniem.
+  hint_no_data: Brak odczytu wybranego pokoju.
+  hint_high: Wybrany pokój osiągnął MAX - nawilżacz się wyłączy.
+  hint_low: Wybrany pokój poniżej MIN - nawilżacz się włączy.
+  hint_ready: Wilgotność wybranego pokoju pomiędzy MIN i MAX - bez zmiany.
+  dial_aria: Zakres wilgotności
+  handle_min_aria: Minimalna wilgotność
+  handle_max_aria: Maksymalna wilgotność
+  room_aria: "{name} {value}"
 ```
 
 ## Behavior
 
 - Simple click toggles automation only when `hold_to_toggle: false`.
 - Holding the automation pill for `hold_ms` toggles it; keyboard Space/Enter
-  follows the same mode.
+  follows the same hold mode.
+- Room chips change the active room only after holding for `hold_ms`;
+  keyboard Space/Enter follows the same hold mode. Set
+  `room_hold_to_toggle: false` to allow a simple click.
 - Fan buttons call `select.select_option` and never render Level4.
 - Room chips call `input_select.select_option`; the active room name replaces
   `{name}` in `dial_sub`. The main value and status use the selected room only.
+- All visible card text is taken from the active language dictionary; the
+  language follows `hass.language` unless `language` is configured.
 - Light and sound call `homeassistant.toggle`.
 - Dial drag and keyboard arrows call `input_number.set_value` for the two
   threshold helpers. MIN/MAX labels update live while dragging; the service
