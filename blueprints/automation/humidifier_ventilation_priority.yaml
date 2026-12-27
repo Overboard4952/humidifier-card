@@ -1,0 +1,49 @@
+blueprint:
+  name: Humidifier ventilation priority
+  description: >-
+    Turn the ventilation switch off whenever the humidifier is on, so the
+    humidifier keeps priority over ventilation.
+  domain: automation
+  source_url: https://github.com/Overboard4952/humidifier-card/blob/main/blueprints/automation/humidifier_ventilation_priority.yaml
+  input:
+    humidifier_entity:
+      name: Humidifier
+      selector:
+        entity:
+          domain: humidifier
+    ventilation_switch:
+      name: Ventilation switch
+      selector:
+        entity:
+          domain: switch
+
+variables:
+  humidifier_entity: !input humidifier_entity
+  ventilation_switch: !input ventilation_switch
+
+triggers:
+  - trigger: state
+    id: humidifier_on
+    entity_id: !input humidifier_entity
+    to: "on"
+  - trigger: state
+    id: ventilation_on
+    entity_id: !input ventilation_switch
+    to: "on"
+  - trigger: homeassistant
+    event: start
+    id: ha_started
+  - trigger: time_pattern
+    minutes: "/5"
+    id: periodic
+
+conditions:
+  - condition: template
+    value_template: "{{ is_state(humidifier_entity, 'on') and is_state(ventilation_switch, 'on') }}"
+
+actions:
+  - action: switch.turn_off
+    target:
+      entity_id: !input ventilation_switch
+
+mode: single

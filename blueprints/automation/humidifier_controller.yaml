@@ -1,0 +1,434 @@
+blueprint:
+  name: Humidifier humidity controller
+  description: >-
+    State-based humidifier controller with selected-room and all-room modes,
+    MIN/MAX thresholds, window and home gating, a post-toggle debounce and
+    optional ventilation priority.
+  domain: automation
+  source_url: https://github.com/Overboard4952/humidifier-card/blob/main/blueprints/automation/humidifier_controller.yaml
+  input:
+    humidifier_entity:
+      name: Humidifier
+      description: Humidifier entity controlled by this automation.
+      selector:
+        entity:
+          domain: humidifier
+    automation_helper:
+      name: Automation helper
+      description: Input boolean that enables automatic control.
+      selector:
+        entity:
+          domain: input_boolean
+    room_selector:
+      name: Room selector helper
+      description: Pick a room name to use one sensor; any other value selects all-room mode.
+      selector:
+        entity:
+          domain: input_select
+    min_humidity:
+      name: Minimum humidity helper
+      selector:
+        entity:
+          domain: input_number
+    max_humidity:
+      name: Maximum humidity helper
+      selector:
+        entity:
+          domain: input_number
+    home_zone:
+      name: Home zone
+      description: Humidifier runs only when this zone has people.
+      default: zone.home
+      selector:
+        entity:
+          domain: zone
+    room_1_name:
+      name: Room 1 name
+      description: Must match one option of the room selector helper.
+      default: ""
+      selector:
+        text:
+    room_1_sensor:
+      name: Room 1 humidity sensor
+      default: ""
+      selector:
+        entity:
+          domain: sensor
+    room_2_name:
+      name: Room 2 name
+      default: ""
+      selector:
+        text:
+    room_2_sensor:
+      name: Room 2 humidity sensor
+      default: ""
+      selector:
+        entity:
+          domain: sensor
+    room_3_name:
+      name: Room 3 name
+      default: ""
+      selector:
+        text:
+    room_3_sensor:
+      name: Room 3 humidity sensor
+      default: ""
+      selector:
+        entity:
+          domain: sensor
+    room_4_name:
+      name: Room 4 name
+      default: ""
+      selector:
+        text:
+    room_4_sensor:
+      name: Room 4 humidity sensor
+      default: ""
+      selector:
+        entity:
+          domain: sensor
+    window_sensors:
+      name: Window sensors
+      description: Any sensor not equal to off blocks and turns off the humidifier.
+      default: []
+      selector:
+        entity:
+          domain: binary_sensor
+          multiple: true
+    ventilation_switch:
+      name: Ventilation switch (optional)
+      description: Switch turned off before the humidifier starts.
+      default: ""
+      selector:
+        entity:
+          domain: switch
+    debounce_seconds:
+      name: Toggle debounce (seconds)
+      description: Minimum time after any humidifier on/off change before the automation may toggle it again.
+      default: 180
+      selector:
+        number:
+          min: 0
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+
+trigger_variables:
+  humidifier_entity: !input humidifier_entity
+  automation_helper: !input automation_helper
+  room_selector: !input room_selector
+  min_humidity_entity: !input min_humidity
+  max_humidity_entity: !input max_humidity
+  home_zone: !input home_zone
+  window_sensors: !input window_sensors
+  ventilation_switch: !input ventilation_switch
+  debounce_seconds: !input debounce_seconds
+  room_1_name: !input room_1_name
+  room_1_sensor: !input room_1_sensor
+  room_2_name: !input room_2_name
+  room_2_sensor: !input room_2_sensor
+  room_3_name: !input room_3_name
+  room_3_sensor: !input room_3_sensor
+  room_4_name: !input room_4_name
+  room_4_sensor: !input room_4_sensor
+
+triggers:
+  - trigger: template
+    id: low_humidity
+    value_template: >-
+      {% set min_val = states(min_humidity_entity) | float(none) %}
+      {% set max_val = states(max_humidity_entity) | float(none) %}
+      {% set sel = states(room_selector) | string | trim | lower %}
+      {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+      {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+      {% set ns_sel = namespace(sensor='') %}
+      {% for name in names %}
+        {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+          {% set ns_sel.sensor = sensors[loop.index0] | string | trim %}
+        {% endif %}
+      {% endfor %}
+      {% set ns = namespace(hit=false) %}
+      {% if min_val is number and max_val is number and min_val < max_val %}
+        {% if ns_sel.sensor != '' %}
+          {% set v = states(ns_sel.sensor) | float(none) %}
+          {% if v is number and v < min_val %}{% set ns.hit = true %}{% endif %}
+        {% else %}
+          {% for name in names %}
+            {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+              {% set v = states(sensors[loop.index0]) | float(none) %}
+              {% if v is number and v < min_val %}{% set ns.hit = true %}{% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endif %}
+      {{ ns.hit }}
+  - trigger: template
+    id: high_humidity
+    value_template: >-
+      {% set min_val = states(min_humidity_entity) | float(none) %}
+      {% set max_val = states(max_humidity_entity) | float(none) %}
+      {% set sel = states(room_selector) | string | trim | lower %}
+      {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+      {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+      {% set ns_sel = namespace(sensor='') %}
+      {% for name in names %}
+        {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+          {% set ns_sel.sensor = sensors[loop.index0] | string | trim %}
+        {% endif %}
+      {% endfor %}
+      {% set ns = namespace(hit=false) %}
+      {% if min_val is number and max_val is number and min_val < max_val %}
+        {% if ns_sel.sensor != '' %}
+          {% set v = states(ns_sel.sensor) | float(none) %}
+          {% if v is number and v >= max_val %}{% set ns.hit = true %}{% endif %}
+        {% else %}
+          {% for name in names %}
+            {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+              {% set v = states(sensors[loop.index0]) | float(none) %}
+              {% if v is number and v >= max_val %}{% set ns.hit = true %}{% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endif %}
+      {{ ns.hit }}
+  - trigger: template
+    id: sensors_unavailable
+    value_template: >-
+      {% set sel = states(room_selector) | string | trim | lower %}
+      {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+      {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+      {% set ns_sel = namespace(sensor='') %}
+      {% for name in names %}
+        {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+          {% set ns_sel.sensor = sensors[loop.index0] | string | trim %}
+        {% endif %}
+      {% endfor %}
+      {% set ns = namespace(bad=false, count=0) %}
+      {% if ns_sel.sensor != '' %}
+        {% set v = states(ns_sel.sensor) | float(none) %}
+        {% if v is not number %}{% set ns.bad = true %}{% endif %}
+      {% else %}
+        {% for name in names %}
+          {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+            {% set ns.count = ns.count + 1 %}
+            {% set v = states(sensors[loop.index0]) | float(none) %}
+            {% if v is not number %}{% set ns.bad = true %}{% endif %}
+          {% endif %}
+        {% endfor %}
+        {% if ns.count == 0 %}{% set ns.bad = true %}{% endif %}
+      {% endif %}
+      {{ ns.bad }}
+  - trigger: state
+    id: room_changed
+    entity_id: !input room_selector
+  - trigger: state
+    id: window_changed
+    entity_id: !input window_sensors
+  - trigger: state
+    id: home_changed
+    entity_id: !input home_zone
+  - trigger: state
+    id: auto_disabled
+    entity_id: !input automation_helper
+    to: "off"
+  - trigger: state
+    id: auto_enabled
+    entity_id: !input automation_helper
+    to: "on"
+  - trigger: state
+    id: min_threshold_changed
+    entity_id: !input min_humidity
+  - trigger: state
+    id: max_threshold_changed
+    entity_id: !input max_humidity
+  - trigger: state
+    id: humidifier_changed
+    entity_id: !input humidifier_entity
+    to:
+      - "on"
+      - "off"
+  - trigger: homeassistant
+    event: start
+    id: ha_started
+  - trigger: time_pattern
+    minutes: "/1"
+    id: periodic
+
+conditions: []
+
+actions:
+  - variables:
+      selected_sensor: >-
+        {% set sel = states(room_selector) | string | trim | lower %}
+        {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+        {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+        {% set ns = namespace(sensor='') %}
+        {% for name in names %}
+          {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' and name | string | trim | lower == sel %}
+            {% set ns.sensor = sensors[loop.index0] | string | trim %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.sensor }}
+  - variables:
+      configured_count: >-
+        {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+        {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+        {% set ns = namespace(count=0) %}
+        {% for name in names %}
+          {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+            {% set ns.count = ns.count + 1 %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.count }}
+      numeric_count: >-
+        {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+        {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+        {% set ns = namespace(count=0) %}
+        {% for name in names %}
+          {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+            {% set v = states(sensors[loop.index0]) | float(none) %}
+            {% if v is number %}{% set ns.count = ns.count + 1 %}{% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.count }}
+      selected_numeric: >-
+        {% set ns = namespace(ok=false) %}
+        {% if selected_sensor != '' %}
+          {% set v = states(selected_sensor) | float(none) %}
+          {% if v is number %}{% set ns.ok = true %}{% endif %}
+        {% endif %}
+        {{ 'yes' if ns.ok else 'no' }}
+      any_low: >-
+        {% set min_val = states(min_humidity_entity) | float(none) %}
+        {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+        {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+        {% set ns = namespace(hit=false) %}
+        {% if min_val is number %}
+          {% if selected_sensor != '' %}
+            {% set v = states(selected_sensor) | float(none) %}
+            {% if v is number and v < min_val %}{% set ns.hit = true %}{% endif %}
+          {% else %}
+            {% for name in names %}
+              {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+                {% set v = states(sensors[loop.index0]) | float(none) %}
+                {% if v is number and v < min_val %}{% set ns.hit = true %}{% endif %}
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+        {% endif %}
+        {{ 'yes' if ns.hit else 'no' }}
+      any_high: >-
+        {% set max_val = states(max_humidity_entity) | float(none) %}
+        {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] %}
+        {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] %}
+        {% set ns = namespace(hit=false) %}
+        {% if max_val is number %}
+          {% if selected_sensor != '' %}
+            {% set v = states(selected_sensor) | float(none) %}
+            {% if v is number and v >= max_val %}{% set ns.hit = true %}{% endif %}
+          {% else %}
+            {% for name in names %}
+              {% if name | string | trim != '' and sensors[loop.index0] | string | trim != '' %}
+                {% set v = states(sensors[loop.index0]) | float(none) %}
+                {% if v is number and v >= max_val %}{% set ns.hit = true %}{% endif %}
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+        {% endif %}
+        {{ 'yes' if ns.hit else 'no' }}
+  - if:
+      - condition: template
+        value_template: "{{ states(humidifier_entity) not in ['on', 'off'] }}"
+    then:
+      - stop: Humidifier unavailable
+  - if:
+      - condition: template
+        value_template: "{{ not is_state(automation_helper, 'on') }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ trigger.id | default('') == 'auto_disabled' }}"
+          - condition: state
+            entity_id: !input humidifier_entity
+            state: "on"
+        then:
+          - action: humidifier.turn_off
+            target:
+              entity_id: !input humidifier_entity
+      - stop: Automation helper off
+  - if:
+      - condition: template
+        value_template: >-
+          {% set min_val = states(min_humidity_entity) | float(none) %}
+          {% set max_val = states(max_humidity_entity) | float(none) %}
+          {{ min_val is not number or max_val is not number or min_val >= max_val }}
+    then:
+      - stop: Invalid humidity thresholds
+  - if:
+      - condition: template
+        value_template: >-
+          {% set ns = namespace(window_open=false) %}
+          {% for w in window_sensors %}
+            {% if states(w) != 'off' %}{% set ns.window_open = true %}{% endif %}
+          {% endfor %}
+          {{ states(home_zone) | int(0) <= 0 or ns.window_open }}
+    then:
+      - if:
+          - condition: state
+            entity_id: !input humidifier_entity
+            state: "on"
+        then:
+          - action: humidifier.turn_off
+            target:
+              entity_id: !input humidifier_entity
+      - stop: Away or window open
+  - if:
+      - condition: template
+        value_template: >-
+          {% if selected_sensor != '' %}
+            {{ selected_numeric != 'yes' }}
+          {% else %}
+            {{ configured_count | int == 0 or numeric_count | int != configured_count | int }}
+          {% endif %}
+    then:
+      - if:
+          - condition: state
+            entity_id: !input humidifier_entity
+            state: "on"
+        then:
+          - action: humidifier.turn_off
+            target:
+              entity_id: !input humidifier_entity
+      - stop: Room sensors unavailable
+  - if:
+      - condition: state
+        entity_id: !input humidifier_entity
+        state: "on"
+    then:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ any_high == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+        then:
+          - action: humidifier.turn_off
+            target:
+              entity_id: !input humidifier_entity
+    else:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ any_high != 'yes' and any_low == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+        then:
+          - if:
+              - condition: template
+                value_template: "{{ ventilation_switch != '' and is_state(ventilation_switch, 'on') }}"
+            then:
+              - action: switch.turn_off
+                target:
+                  entity_id: "{{ ventilation_switch }}"
+          - action: humidifier.turn_on
+            target:
+              entity_id: !input humidifier_entity
+
+mode: queued
+max: 3

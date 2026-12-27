@@ -7,6 +7,7 @@ const DEFAULTS = {
   humidifier_entity: 'humidifier.deerma_jsq2w_2b69_humidifier',
   automation_entity: 'input_boolean.humidifier_wlaczony_helper',
   room_entity: 'input_select.humidifier_room',
+  room_none_option: 'Nie wybrano',
   fan_entity: 'select.deerma_jsq2w_2b69_fan_level',
   light_entity: 'light.deerma_jsq2w_2b69_indicator_light',
   sound_entity: 'switch.deerma_jsq2w_2b69_alarm',
@@ -81,9 +82,14 @@ const TRANSLATIONS = {
     problem_many_5: '{count} problemów',
     hint_auto_off: 'Włącz automatykę, aby karta znów sterowała nawilżaniem.',
     hint_no_data: 'Brak odczytu wybranego pokoju.',
+    hint_no_data_all: 'Brak odczytu w pokojach.',
     hint_high: 'Wybrany pokój osiągnął MAX - nawilżacz się wyłączy.',
     hint_low: 'Wybrany pokój poniżej MIN - nawilżacz się włączy.',
     hint_ready: 'Wilgotność wybranego pokoju pomiędzy MIN i MAX - bez zmiany.',
+    hint_high_all: 'Któryś pokój osiągnął MAX - nawilżacz się wyłączy.',
+    hint_low_all: 'Któryś pokój poniżej MIN - nawilżacz się włączy.',
+    hint_ready_all: 'Wilgotność pokoi pomiędzy MIN i MAX - bez zmiany.',
+    all_rooms: 'wszystkie pokoje',
     dial_aria: 'Zakres wilgotności',
     handle_min_aria: 'Minimalna wilgotność',
     handle_max_aria: 'Maksymalna wilgotność',
@@ -126,9 +132,14 @@ const TRANSLATIONS = {
     problem_many_5: '{count} problems',
     hint_auto_off: 'Turn automation on to control humidifying again.',
     hint_no_data: 'No reading from the selected room.',
+    hint_no_data_all: 'No room readings.',
     hint_high: 'Selected room reached MAX - the humidifier will turn off.',
     hint_low: 'Selected room is below MIN - the humidifier will turn on.',
     hint_ready: 'Selected room humidity is between MIN and MAX - no change.',
+    hint_high_all: 'A room reached MAX - the humidifier will turn off.',
+    hint_low_all: 'A room is below MIN - the humidifier will turn on.',
+    hint_ready_all: 'Room humidity is between MIN and MAX - no change.',
+    all_rooms: 'all rooms',
     dial_aria: 'Humidity range',
     handle_min_aria: 'Minimum humidity',
     handle_max_aria: 'Maximum humidity',
@@ -180,6 +191,7 @@ function normalizeConfig(config) {
     humidifier_entity: cfgPick(source, ['humidifier_entity', 'humidifier'], DEFAULTS.humidifier_entity),
     automation_entity: cfgPick(source, ['automation_entity', 'automation'], DEFAULTS.automation_entity),
     room_entity: cfgPick(source, ['room_entity', 'room'], DEFAULTS.room_entity),
+    room_none_option: cfgPick(source, ['room_none_option', 'room_none'], DEFAULTS.room_none_option),
     fan_entity: cfgPick(source, ['fan_entity', 'fan'], DEFAULTS.fan_entity),
     light_entity: cfgPick(source, ['light_entity', 'light'], DEFAULTS.light_entity),
     sound_entity: cfgPick(source, ['sound_entity', 'sound'], DEFAULTS.sound_entity),
@@ -204,6 +216,7 @@ function normalizeConfig(config) {
   }
   merged.step = Math.max(0.1, num(merged.step, LIMITS_DEFAULT.step));
   merged.hold_ms = Math.max(200, Math.min(5000, num(merged.hold_ms, 900)));
+  merged.room_none_option = String(merged.room_none_option ?? '').trim() || DEFAULTS.room_none_option;
   for (const key of ['show_automation', 'show_fan', 'show_light', 'show_sound', 'show_thresholds',
     'show_dial', 'show_status', 'show_alerts', 'show_footer', 'show_rooms', 'hold_to_toggle',
     'room_hold_to_toggle']) {
@@ -955,7 +968,10 @@ class HumidifierCard extends HTMLElement {
     const room = this._roomState?.[index];
     const cfg = this._config;
     if (!room || !cfg || !cfg.room_entity) return;
-    const option = room.name;
+    const current = String(this._selectedRoom || '').trim().toLowerCase();
+    const name = String(room.name || '').trim();
+    const option = name && current === name.toLowerCase() ? cfg.room_none_option : room.name;
+    if (!option) return;
     this._selectedRoom = option;
     this._pending.room = { value: option, until: Date.now() + 2500 };
     this._call('input_select', 'select_option', { entity_id: cfg.room_entity, option });
@@ -1269,7 +1285,7 @@ class HumidifierCard extends HTMLElement {
       const match = rooms.find((room) => room.name.trim().toLowerCase() === selected);
       if (match) return match;
     }
-    return rooms.find((room) => room.visible) || rooms[0] || null;
+    return null;
   }
 
   _buildAlerts(rooms, labels) {
@@ -1328,7 +1344,7 @@ class HumidifierCard extends HTMLElement {
     return alerts;
   }
 
-  _computeStatus(activeRoom, alerts, labels) {
+  _computeStatus(activeRoom, rooms, alerts, labels) {
     const cfg = this._config;
     if (alerts.length) {
       const status = alerts.length === 1 ? alerts[0].status : pluralProblems(alerts.length, labels);
@@ -1345,7 +1361,20 @@ class HumidifierCard extends HTMLElement {
         hint: labels.hint_auto_off,
       };
     }
-    if (!activeRoom || activeRoom.value === null) {
+    const values = (rooms || []).map((room) => room.value).filter((value) => value !== null);
+    if (!activeRoom) {
+      if (!values.length) {
+        return { key: 'nodata', label: labels.status_no_data, hint: labels.hint_no_data_all };
+      }
+      if (values.some((value) => value >= this._max)) {
+        return { key: 'high', label: labels.status_high, hint: labels.hint_high_all };
+      }
+      if (values.some((value) => value < this._min)) {
+        return { key: 'low', label: labels.status_low, hint: labels.hint_low_all };
+      }
+      return { key: 'ready', label: labels.status_ready, hint: labels.hint_ready_all };
+    }
+    if (activeRoom.value === null) {
       return { key: 'nodata', label: labels.status_no_data, hint: labels.hint_no_data };
     }
     if (activeRoom.value >= this._max) {
@@ -1397,7 +1426,7 @@ class HumidifierCard extends HTMLElement {
     this._svg.querySelectorAll('.dial-dot').forEach((dot) => {
       const index = Number(dot.dataset.reading);
       const room = this._roomState?.[index];
-      const active = index === this._activeRoomIndex;
+      const active = this._activeRoomIndex === null ? true : index === this._activeRoomIndex;
       dot.classList.toggle('is-active', active);
       if (!room || !room.visible || room.value === null) {
         dot.setAttribute('hidden', '');
@@ -1422,9 +1451,13 @@ class HumidifierCard extends HTMLElement {
     this._roomState = rooms;
     const activeRoom = this._resolveActiveRoom(rooms);
     this._activeRoomIndex = activeRoom ? activeRoom.index : null;
-    const activeValue = activeRoom ? activeRoom.value : null;
+    const numericValues = rooms.map((room) => room.value).filter((value) => value !== null);
+    const averageValue = numericValues.length
+      ? numericValues.reduce((sum, value) => sum + value, 0) / numericValues.length
+      : null;
+    const activeValue = activeRoom ? activeRoom.value : averageValue;
     const alerts = this._buildAlerts(rooms, labels);
-    const status = this._computeStatus(activeRoom, alerts, labels);
+    const status = this._computeStatus(activeRoom, rooms, alerts, labels);
 
     root.querySelector('[data-title]').textContent = isDefined(cfg.title) && String(cfg.title) !== '' ? String(cfg.title) : labels.title;
     const visibleRooms = rooms.filter((room) => room.visible);
@@ -1454,7 +1487,7 @@ class HumidifierCard extends HTMLElement {
 
     root.querySelector('[data-auto-label]').textContent = labels.automation;
     root.querySelector('[data-humidity]').textContent = activeValue === null ? '--' : formatNumber(activeValue);
-    root.querySelector('[data-dial-sub]').textContent = labels.dial_sub.replace('{name}', activeRoom ? activeRoom.name : '--');
+    root.querySelector('[data-dial-sub]').textContent = labels.dial_sub.replace('{name}', activeRoom ? activeRoom.name : labels.all_rooms);
     root.querySelector('[data-dial-wrap]').hidden = !cfg.show_dial;
 
     const statusRow = root.querySelector('[data-status-row]');
@@ -1599,7 +1632,8 @@ const EDITOR_TRANSLATIONS = {
     room_visible: 'Widoczny',
     add_room: 'Dodaj pokój',
     remove: 'Usuń',
-    rooms_hint: 'Nazwy pokoi muszą odpowiadać opcjom input_select.humidifier_room.',
+    rooms_hint: 'Nazwy pokoi muszą odpowiadać opcjom input_select.humidifier_room. Przytrzymanie aktywnego pokoju wybiera opcję braku pokoju.',
+    room_none_option: 'Opcja braku pokoju',
     sections: 'Sekcje',
     show_automation: 'Automatyka',
     show_fan: 'Poziom nawiewu',
@@ -1660,7 +1694,8 @@ const EDITOR_TRANSLATIONS = {
     room_visible: 'Visible',
     add_room: 'Add room',
     remove: 'Remove',
-    rooms_hint: 'Room names must match the options of input_select.humidifier_room.',
+    rooms_hint: 'Room names must match the options of input_select.humidifier_room. Holding the active room selects the no-room option.',
+    room_none_option: 'No-room option',
     sections: 'Sections',
     show_automation: 'Automation',
     show_fan: 'Fan level',
@@ -1878,6 +1913,9 @@ class HumidifierCardEditor extends HTMLElement {
         </section>
         <section class="section" data-section="rooms">
           <h3>${escapeHtml(t.rooms)}</h3>
+          <div class="grid" style="margin-bottom:10px">
+            ${this._field('room_none_option', 'room_none_option', isDefined(cfg.room_none_option) ? cfg.room_none_option : DEFAULTS.room_none_option, 'text', DEFAULTS.room_none_option, t)}
+          </div>
           <div data-rooms-list>${roomRows}</div>
           <button type="button" class="small" data-add-room>${escapeHtml(t.add_room)}</button>
           <p class="hint">${escapeHtml(t.rooms_hint)}</p>
@@ -2082,7 +2120,7 @@ if (!window.customCards.some((card) => card.type === 'humidifier-card')) {
   window.customCards.push({
     type: 'humidifier-card',
     name: 'Humidifier Card',
-    description: 'Responsive humidifier card with active room selector, translations, visual editor, MIN/MAX dial, automation hold/click control, fan levels 1-3 and alert states.',
+    description: 'Responsive humidifier card with active room selector or all-room mode, translations, visual editor, MIN/MAX dial, automation hold/click control, fan levels 1-3 and alert states.',
     preview: true,
   });
 }

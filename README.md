@@ -1,9 +1,10 @@
 # Humidifier Card
 
 Self-contained Home Assistant custom card for the Xiaomi Smart Humidifier 2.
-It provides the circular MIN/MAX humidity dial, active-room selector, room
-readouts, automation hold/click control, fan levels 1-3, light/sound toggles
-and inline alert states. No build step or external dependency is required.
+It provides the circular MIN/MAX humidity dial, selected-room or all-room
+mode, room readouts, automation hold/click control, fan levels 1-3,
+light/sound toggles and inline alert states. No build step or external
+dependency is required.
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
@@ -33,8 +34,64 @@ type: custom:humidifier-card
 
 <!-- ha-marketplace:exclude-end -->
 
-The defaults match the entities used on this installation. Every entity,
-section, label and gesture can be overridden.
+## Automation blueprints
+
+The repository also ships two Home Assistant automation blueprints. Import
+them from Settings > Automations & scenes > Blueprints > Import blueprint:
+
+- `https://github.com/Overboard4952/humidifier-card/blob/main/blueprints/automation/humidifier_controller.yaml`
+- `https://github.com/Overboard4952/humidifier-card/blob/main/blueprints/automation/humidifier_ventilation_priority.yaml`
+
+Raw URLs (if your Home Assistant version asks for one):
+`https://raw.githubusercontent.com/Overboard4952/humidifier-card/main/blueprints/automation/humidifier_controller.yaml`
+and
+`https://raw.githubusercontent.com/Overboard4952/humidifier-card/main/blueprints/automation/humidifier_ventilation_priority.yaml`.
+
+Blueprints are manual imports; the Marketplace plugin installation only
+installs the card JavaScript.
+
+### Humidifier humidity controller
+
+Create these helpers first:
+
+- `input_select.humidifier_room` with one option per room name plus the
+  no-room option (`Sypialnia`, `Pokój`, `Nie wybrano` by default).
+- `input_boolean` for the automation enable switch.
+- `input_number` helpers for MIN and MAX humidity.
+- Optional: window binary sensors, `zone.home`, and the ventilation switch.
+
+Blueprint inputs:
+
+| Input | Purpose |
+|---|---|
+| Humidifier | Humidifier entity |
+| Automation helper | Input boolean that enables automatic control |
+| Room selector helper | Input select; a matching room name selects one room, any other value selects all-room mode |
+| Minimum/Maximum humidity helper | Threshold helpers |
+| Home zone | Humidifier runs only when this zone has people |
+| Room 1-4 name/sensor | Up to four room name/sensor pairs; blank slots are ignored |
+| Window sensors | Any sensor not equal to `off` blocks and turns off the humidifier |
+| Ventilation switch | Optional switch turned off before the humidifier starts |
+| Toggle debounce (seconds) | Minimum time after any on/off change before the automation may toggle again; default `180` (3 minutes) |
+
+Behavior:
+
+- Selected-room mode controls only the selected room.
+- All-room mode (room helper does not match a configured room name) starts
+  when any room is below MIN and stops when any room is at or above MAX.
+- If one room is below MIN and another is at or above MAX, the high limit
+  wins (no start when off; stop when on).
+- Humidity-driven turns on/off are blocked for the debounce interval after
+  any humidifier on/off change. The controller re-checks every minute and
+  acts on the first tick after the interval expires.
+- Safety hard-offs bypass the debounce: automation helper off, away from
+  home, any window not closed, invalid thresholds, unavailable humidifier,
+  or unavailable configured room sensor.
+- `humidifier_ventilation_priority` turns the ventilation switch off while
+  the humidifier is on.
+
+The card's `all_rooms`, `hint_*_all`, `room_none_option` and room options
+should match the blueprint inputs and helper options.
 
 ## Configuration
 
@@ -81,15 +138,20 @@ show_rooms: true
 `show_rooms: false` hides all room chips and dial markers; the selected room
 from `room_entity` still drives the dial and status. Per-room `visible: false`
 hides only that room. Room names must match the options of the active-room
-helper (`Sypialnia`, `Pokój` by default) so the card and automation agree on
-the selected room. Removing a room from `rooms` excludes it from the card;
-`rooms: []` hides the room UI.
+helper (`Sypialnia`, `Pokój` by default). Add the no-room option to the helper
+too (`Nie wybrano` by default; configurable with `room_none_option`).
+Removing a room from `rooms` excludes it from the card; `rooms: []` hides the
+room UI.
 
 The main humidity display and status use the selected room, not an average.
-Clicking a room chip calls `input_select.select_option` on `room_entity`. The
-other room remains informational and cannot change control. If the helper is
-missing or its value matches no configured room, the card falls back to the
-first configured room.
+Holding a room chip calls `input_select.select_option` on `room_entity`;
+holding the already active chip again selects `room_none_option` and clears
+the active room. In all-room mode no room chip is active, the dial value is
+the average of numeric configured rooms (labeled `teraz · wszystkie pokoje`),
+and status uses all-room rules: any room at or above MAX is high, else any
+room below MIN is low. If the helper is missing or its value matches no
+configured room, the card uses all-room mode; it no longer falls back to the
+first room.
 
 ### Controls and sections
 
@@ -98,6 +160,7 @@ first configured room.
 | `show_automation` | `true` | Show the automation pill |
 | `hold_to_toggle` | `true` | Require press-and-hold for automation |
 | `room_hold_to_toggle` | `true` | Require press-and-hold for room selection |
+| `room_none_option` | `Nie wybrano` | Option sent when holding the active room chip again |
 | `hold_ms` | `900` | Hold duration in milliseconds (200-5000), shared by automation and rooms |
 | `show_fan` | `true` | Show fan level control |
 | `fan_levels` | device options minus Level4 | Custom fan levels |
@@ -136,7 +199,7 @@ translations are Polish (`pl`) and English (`en`); other languages fall back
 to English until custom translations are supplied.
 
 ```yaml
-language: null        # null or "auto" = use hass.language; "pl", "en" or a custom code
+language: null        # null or "auto" = use hass.config.language (fallback hass.language); "pl", "en" or custom code
 translations:
   de:
     title: Luftfeuchtigkeit
@@ -194,6 +257,11 @@ labels:
   hint_high: Wybrany pokój osiągnął MAX - nawilżacz się wyłączy.
   hint_low: Wybrany pokój poniżej MIN - nawilżacz się włączy.
   hint_ready: Wilgotność wybranego pokoju pomiędzy MIN i MAX - bez zmiany.
+  hint_high_all: Któryś pokój osiągnął MAX - nawilżacz się wyłączy.
+  hint_low_all: Któryś pokój poniżej MIN - nawilżacz się włączy.
+  hint_ready_all: Wilgotność pokoi pomiędzy MIN i MAX - bez zmiany.
+  hint_no_data_all: Brak odczytu w pokojach.
+  all_rooms: wszystkie pokoje
   dial_aria: Zakres wilgotności
   handle_min_aria: Minimalna wilgotność
   handle_max_aria: Maksymalna wilgotność
@@ -206,13 +274,17 @@ labels:
 - Holding the automation pill for `hold_ms` toggles it; keyboard Space/Enter
   follows the same hold mode.
 - Room chips change the active room only after holding for `hold_ms`;
-  keyboard Space/Enter follows the same hold mode. Set
+  keyboard Space/Enter follows the same hold mode. Holding the active room
+  chip again selects `room_none_option` and enters all-room mode. Set
   `room_hold_to_toggle: false` to allow a simple click.
 - Fan buttons call `select.select_option` and never render Level4.
 - Room chips call `input_select.select_option`; the active room name replaces
-  `{name}` in `dial_sub`. The main value and status use the selected room only.
+  `{name}` in `dial_sub`. In all-room mode `{name}` becomes `all_rooms`
+  (`wszystkie pokoje` in Polish). The main value and status use the selected
+  room in selected-room mode and any-room extremes in all-room mode.
 - All visible card text is taken from the active language dictionary; the
-  language follows `hass.language` unless `language` is configured.
+  language follows `hass.config.language` with `hass.language` fallback unless
+  `language` is configured.
 - Light and sound call `homeassistant.toggle`.
 - Dial drag and keyboard arrows call `input_number.set_value` for the two
   threshold helpers. MIN/MAX labels update live while dragging; the service
