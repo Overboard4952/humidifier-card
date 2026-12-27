@@ -439,8 +439,8 @@ const CARD_CSS = `
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 40px;
-    padding: 6px 11px;
+    min-height: 44px;
+    padding: 6px 12px;
     border: 1px solid var(--line);
     border-radius: 999px;
     background: color-mix(in srgb, var(--ink) 3%, transparent);
@@ -459,7 +459,7 @@ const CARD_CSS = `
     background: color-mix(in srgb, var(--water) 16%, transparent);
     color: var(--ink);
   }
-  .room-chip.is-active b { color: var(--water); }
+  .room-chip.is-active b { color: var(--ink); }
   .room-chip:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
   .room-chip:disabled { cursor: default; opacity: .65; }
   .v2-alert {
