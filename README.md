@@ -151,7 +151,8 @@ too (`Nie wybrano` by default; configurable with `room_none_option`).
 Removing a room from `rooms` excludes it from the card; `rooms: []` hides the
 room UI.
 
-The main humidity display and status use the selected room, not an average.
+The main humidity display and status use the selected room when one is active;
+in all-room mode the display is the average and status uses any-room extremes.
 Holding a room chip calls `input_select.select_option` on `room_entity`;
 holding the already active chip again selects `room_none_option` and clears
 the active room. In all-room mode no room chip is active, the dial value is
@@ -169,14 +170,14 @@ first room.
 | `hold_to_toggle` | `true` | Require press-and-hold for automation |
 | `room_hold_to_toggle` | `true` | Require press-and-hold for room selection |
 | `room_none_option` | `Nie wybrano` | Option sent when holding the active room chip again |
-| `hold_ms` | `900` | Hold duration in milliseconds (200-5000), shared by automation and rooms |
+| `hold_ms` | `900` | Hold duration in milliseconds (200-5000), shared by automation, room selection and MIN/MAX drag |
 | `show_fan` | `true` | Show fan level control |
 | `fan_levels` | device options minus Level4 | Custom fan levels |
 | `show_light` | `true` | Show indicator light toggle |
 | `show_sound` | `true` | Show sound toggle |
 | `show_thresholds` | `true` | Show MIN/MAX row |
 | `show_dial` | `true` | Show circular dial |
-| `show_status` | `true` | Show status pill |
+| `show_status` | `true` | Show device and humidity status pills |
 | `show_alerts` | `true` | Show inline alert banners |
 | `show_footer` | `true` | Show footer status |
 | `show_rooms` | `true` | Show room selector chips |
@@ -241,6 +242,9 @@ labels:
   status_high: Zbyt wilgotno
   status_off: Automatyka wyłączona
   status_no_data: Brak danych
+  device_on: Nawilżacz włączony
+  device_off: Nawilżacz wyłączony
+  device_unavailable: Nawilżacz offline
   water_ok: Woda i zbiornik OK
   needs_attention: Wymaga uwagi
   no_alerts: Brak alertów
@@ -285,7 +289,9 @@ labels:
 - Room chips change the active room only after holding for `hold_ms`;
   keyboard Space/Enter follows the same hold mode. Holding the active room
   chip again selects `room_none_option` and enters all-room mode. Set
-  `room_hold_to_toggle: false` to allow a simple click.
+  `room_hold_to_toggle: false` to allow a simple click. Only the active room
+  chip has selected styling; inactive chips do not gain a hover highlight, so
+  all-room mode never looks like a room is selected.
 - Fan buttons call `select.select_option` and never render Level4.
 - Room chips call `input_select.select_option`; the active room name replaces
   `{name}` in `dial_sub`. In all-room mode `{name}` becomes `all_rooms`
@@ -298,9 +304,18 @@ labels:
   language follows `hass.config.language` with `hass.language` fallback unless
   `language` is configured.
 - Light and sound call `homeassistant.toggle`.
-- Dial drag and keyboard arrows call `input_number.set_value` for the two
-  threshold helpers. MIN/MAX labels update live while dragging; the service
-  call happens on release.
+- The device pill in the status row shows the actual `humidifier_entity` state:
+  `on` is a prominent water-filled `Nawilżacz włączony` pill, `off` is a muted
+  dashed `Nawilżacz wyłączony` pill, and unavailable/unknown shows
+  `Nawilżacz offline`. It is read-only and independent of the humidity-demand
+  status pill; both hide when `show_status: false`.
+- Changing MIN/MAX by pointer requires holding a dial handle for `hold_ms`
+  first. Before the hold completes, pointer movement over 8 px cancels the
+  hold and no threshold changes. After activation, dragging updates MIN/MAX
+  labels live and release calls `input_number.set_value`; keyboard arrows
+  adjust immediately. The dial allows vertical page scrolling
+  (`touch-action: pan-y`) outside the handle, which has an expanded touch
+  target and a hold progress ring.
 - Water shortage on, non-normal device fault, unavailable humidifier and
   unavailable room sensors produce stacked alert banners, a warning/red status
   pill and a footer problem count.

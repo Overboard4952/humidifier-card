@@ -61,6 +61,9 @@ const TRANSLATIONS = {
     status_high: 'Zbyt wilgotno',
     status_off: 'Automatyka wyłączona',
     status_no_data: 'Brak danych',
+    device_on: 'Nawilżacz włączony',
+    device_off: 'Nawilżacz wyłączony',
+    device_unavailable: 'Nawilżacz offline',
     water_ok: 'Woda i zbiornik OK',
     needs_attention: 'Wymaga uwagi',
     no_alerts: 'Brak alertów',
@@ -112,6 +115,9 @@ const TRANSLATIONS = {
     status_high: 'Too humid',
     status_off: 'Automation off',
     status_no_data: 'No data',
+    device_on: 'Humidifier on',
+    device_off: 'Humidifier off',
+    device_unavailable: 'Humidifier offline',
     water_ok: 'Water and tank OK',
     needs_attention: 'Needs attention',
     no_alerts: 'No alerts',
@@ -443,7 +449,7 @@ const CARD_CSS = `
     width: 100%;
     height: 100%;
     overflow: visible;
-    touch-action: none;
+    touch-action: pan-y;
     user-select: none;
   }
   .dial-track { fill: none; stroke: color-mix(in srgb, var(--ink) 16%, transparent); stroke-linecap: round; }
@@ -480,17 +486,53 @@ const CARD_CSS = `
   }
   .dial-big .unit { font-size: .36em; font-weight: 550; letter-spacing: 0; color: var(--muted); margin-left: 2px; }
   .dial-sub { margin-top: 8px; font-size: 12px; color: var(--muted); letter-spacing: .01em; }
-  .dial-handle { cursor: grab; outline: none; }
+  .dial-handle { cursor: grab; outline: none; touch-action: none; }
   .dial-handle:active { cursor: grabbing; }
+  .handle-hit { fill: transparent; pointer-events: all; }
+  .handle-progress {
+    fill: none;
+    stroke: var(--water);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: calc(100 - (var(--hold-p, 0) * 100));
+    opacity: 0;
+    pointer-events: none;
+  }
+  .dial-handle.is-holding .handle-progress { opacity: 1; }
   .handle-halo { fill: color-mix(in srgb, var(--water) 20%, transparent); opacity: 0; transition: opacity .15s; }
   .dial-handle:hover .handle-halo,
   .dial-handle.is-active .handle-halo,
+  .dial-handle.is-holding .handle-halo,
   .dial-handle:focus-visible .handle-halo { opacity: 1; }
   .handle-core { fill: #fff; stroke: var(--water); stroke-width: 4; filter: drop-shadow(0 2px 7px rgba(0,0,0,.32)); }
   .dial-handle:focus-visible .handle-core { stroke: var(--ink); }
   .card-v2.is-auto-off .dial-wrap { opacity: .56; }
   .card-v2.is-auto-off .dial-range { filter: none; }
-  .status-row { display: flex; justify-content: center; margin: 0 0 10px; }
+  .status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 0 0 10px; }
+  .device-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .device-pill svg { width: 13px; height: 13px; flex: none; }
+  .device-pill.is-on {
+    border-color: color-mix(in srgb, var(--water) 68%, var(--line));
+    background: color-mix(in srgb, var(--water) 24%, transparent);
+    color: var(--ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--water) 10%, transparent);
+  }
+  .device-pill.is-on svg { color: var(--water); }
+  .device-pill.is-off { border-style: dashed; }
+  .device-pill.is-unavailable { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 42%, var(--line)); }
   .status {
     display: inline-flex;
     align-items: center;
@@ -539,7 +581,6 @@ const CARD_CSS = `
   .room-chip > *:not(.hold-fill) { position: relative; z-index: 1; }
   .room-chip.is-holding { border-color: color-mix(in srgb, var(--water) 80%, white 8%); }
   .room-chip b { color: var(--ink); font-weight: 600; }
-  .room-chip:hover { border-color: color-mix(in srgb, var(--water) 45%, var(--line)); color: var(--ink); }
   .room-chip.is-active {
     border-color: color-mix(in srgb, var(--water) 55%, var(--line));
     background: color-mix(in srgb, var(--water) 16%, transparent);
@@ -683,6 +724,7 @@ class HumidifierCard extends HTMLElement {
     this._light = false;
     this._sound = false;
     this._drag = null;
+    this._dialHold = null;
     this._hold = null;
     this._pending = {};
     this._alertSig = '';
@@ -709,6 +751,7 @@ class HumidifierCard extends HTMLElement {
     this._built = false;
     this._pending = {};
     this._drag = null;
+    this._dialHold = null;
     this._hold = null;
     this._fanSig = '';
     this._alertSig = '';
@@ -848,6 +891,10 @@ class HumidifierCard extends HTMLElement {
                 </div>
               </div>
               <div class="status-row" data-status-row>
+                <span class="device-pill" data-device>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a1 1 0 0 1 1 1v8a1 1 0 1 1-2 0V3a1 1 0 0 1 1-1Zm6.36 3.64a1 1 0 0 1 0 1.42 7 7 0 1 1-9.9 0 1 1 0 1 1 1.42-1.42 5 5 0 1 0 7.06 0 1 1 0 0 1 1.42-1.42Z"/></svg>
+                  <span data-device-text></span>
+                </span>
                 <div class="status" data-status>
                   <span class="status-dot"></span>
                   <span data-status-text></span>
@@ -935,7 +982,9 @@ class HumidifierCard extends HTMLElement {
       ${['min', 'max'].map((h) => `
         <g class="dial-handle" data-handle="${h}" tabindex="0" role="slider"
            aria-label="${h === 'min' ? labels.handle_min_aria : labels.handle_max_aria}">
+          <circle class="handle-hit" r="26"></circle>
           <circle class="handle-halo" r="${cfg.halo}"></circle>
+          <circle class="handle-progress" r="15" pathLength="100"></circle>
           <circle class="handle-core" r="${cfg.core}"></circle>
         </g>`).join('')}
     `;
@@ -1110,6 +1159,16 @@ class HumidifierCard extends HTMLElement {
       this._renderDial();
       this._renderThresholdLabels();
     };
+    const HANDLE_HIT_RADIUS = 26;
+    const HOLD_CANCEL_PX = 8;
+    const handleAtPoint = (p) => {
+      const [xMin, yMin] = this._polar(this._dialCfg.cx, this._dialCfg.cy, this._dialCfg.r, this._valueToAngle(this._min));
+      const [xMax, yMax] = this._polar(this._dialCfg.cx, this._dialCfg.cy, this._dialCfg.r, this._valueToAngle(this._max));
+      const dMin = Math.hypot(p.x - xMin, p.y - yMin);
+      const dMax = Math.hypot(p.x - xMax, p.y - yMax);
+      const nearest = dMin <= dMax ? 'min' : 'max';
+      return Math.min(dMin, dMax) <= HANDLE_HIT_RADIUS ? nearest : null;
+    };
     const endDrag = (ev) => {
       if (!this._drag) return;
       const handle = this._drag;
@@ -1120,30 +1179,51 @@ class HumidifierCard extends HTMLElement {
       }
       this._commitThresholds();
     };
+    const endPointer = (ev) => {
+      if (this._dialHold) {
+        this._cancelHold(this._dialHold.el);
+        this._dialHold = null;
+        return;
+      }
+      endDrag(ev);
+    };
     dialSvg.addEventListener('pointerdown', (ev) => {
       if (ev.button !== undefined && ev.button !== 0) return;
-      const p = toSvgPoint(ev);
-      const [xMin, yMin] = this._polar(this._dialCfg.cx, this._dialCfg.cy, this._dialCfg.r, this._valueToAngle(this._min));
-      const [xMax, yMax] = this._polar(this._dialCfg.cx, this._dialCfg.cy, this._dialCfg.r, this._valueToAngle(this._max));
-      const dMin = Math.hypot(p.x - xMin, p.y - yMin);
-      const dMax = Math.hypot(p.x - xMax, p.y - yMax);
-      this._drag = dMin <= dMax ? 'min' : 'max';
-      this._handleEls[this._drag].classList.add('is-active');
-      if (dialSvg.setPointerCapture) {
-        try { dialSvg.setPointerCapture(ev.pointerId); } catch (_) {}
-      }
-      applyPoint(ev);
+      if (this._drag || this._dialHold || this._hold) return;
+      const handle = handleAtPoint(toSvgPoint(ev));
+      if (!handle) return;
       ev.preventDefault();
+      const el = this._handleEls[handle];
+      const pending = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, handle, el };
+      this._dialHold = pending;
+      this._startHold(el, () => {
+        if (this._dialHold !== pending) return;
+        this._dialHold = null;
+        this._drag = pending.handle;
+        pending.el.classList.add('is-active');
+        if (dialSvg.setPointerCapture) {
+          try { dialSvg.setPointerCapture(pending.pointerId); } catch (_) {}
+        }
+      });
     });
     dialSvg.addEventListener('pointermove', (ev) => {
+      if (this._dialHold) {
+        const pending = this._dialHold;
+        if (ev.pointerId !== pending.pointerId) return;
+        if (Math.hypot(ev.clientX - pending.x, ev.clientY - pending.y) > HOLD_CANCEL_PX) {
+          this._cancelHold(pending.el);
+          this._dialHold = null;
+        }
+        return;
+      }
       if (this._drag) {
         applyPoint(ev);
         ev.preventDefault();
       }
     });
-    dialSvg.addEventListener('pointerup', endDrag);
-    dialSvg.addEventListener('pointercancel', endDrag);
-    dialSvg.addEventListener('lostpointercapture', endDrag);
+    dialSvg.addEventListener('pointerup', endPointer);
+    dialSvg.addEventListener('pointercancel', endPointer);
+    dialSvg.addEventListener('lostpointercapture', endPointer);
 
     for (const h of ['min', 'max']) {
       this._handleEls[h].addEventListener('keydown', (ev) => {
@@ -1177,15 +1257,18 @@ class HumidifierCard extends HTMLElement {
     if (this._hold) return;
     target.classList.add('is-holding');
     target.style.setProperty('--hold', '0%');
+    target.style.setProperty('--hold-p', '0');
     this._hold = { start: performance.now(), raf: 0, target };
     const tick = (now) => {
       if (!this._hold) return;
       const p = Math.min(1, (now - this._hold.start) / this._config.hold_ms);
       target.style.setProperty('--hold', `${(p * 100).toFixed(1)}%`);
+      target.style.setProperty('--hold-p', p.toFixed(3));
       if (p >= 1) {
         this._hold = null;
         target.classList.remove('is-holding');
         target.style.setProperty('--hold', '0%');
+        target.style.setProperty('--hold-p', '0');
         action();
         return;
       }
@@ -1203,6 +1286,7 @@ class HumidifierCard extends HTMLElement {
     if (el) {
       el.classList.remove('is-holding');
       el.style.setProperty('--hold', '0%');
+      el.style.setProperty('--hold-p', '0');
     }
   }
 
@@ -1515,6 +1599,13 @@ class HumidifierCard extends HTMLElement {
     badge.className = `status is-${status.key}`;
     badge.setAttribute('title', status.hint);
     root.querySelector('[data-status-text]').textContent = status.label;
+
+    const devicePill = root.querySelector('[data-device]');
+    const deviceRaw = cfg.humidifier_entity ? this._state(cfg.humidifier_entity) : undefined;
+    const deviceKey = deviceRaw === 'on' ? 'on' : deviceRaw === 'off' ? 'off' : 'unavailable';
+    devicePill.hidden = !cfg.humidifier_entity;
+    devicePill.className = `device-pill is-${deviceKey}`;
+    root.querySelector('[data-device-text]').textContent = labels[`device_${deviceKey}`];
 
     for (const room of this._rooms) {
       const model = rooms[room.index];
