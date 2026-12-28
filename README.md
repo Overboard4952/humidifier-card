@@ -315,7 +315,10 @@ labels:
   labels live and release calls `input_number.set_value`; keyboard arrows
   adjust immediately. The dial allows vertical page scrolling
   (`touch-action: pan-y`) outside the handle, which has an expanded touch
-  target and a hold progress ring.
+  target and a hold progress ring. Touch gestures use direct touch listeners on
+  the dial so mobile WebViews that ignore SVG `touch-action` or SVG pointer
+  capture still keep the drag after the hold; touches outside the handle hit
+  area still scroll the page.
 - Water shortage on, non-normal device fault, unavailable humidifier and
   unavailable room sensors produce stacked alert banners, a warning/red status
   pill and a footer problem count.

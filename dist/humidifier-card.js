@@ -724,6 +724,7 @@ class HumidifierCard extends HTMLElement {
     this._light = false;
     this._sound = false;
     this._drag = null;
+    this._dragTouchId = null;
     this._dialHold = null;
     this._hold = null;
     this._pending = {};
@@ -751,6 +752,7 @@ class HumidifierCard extends HTMLElement {
     this._built = false;
     this._pending = {};
     this._drag = null;
+    this._dragTouchId = null;
     this._dialHold = null;
     this._hold = null;
     this._fanSig = '';
@@ -1173,6 +1175,7 @@ class HumidifierCard extends HTMLElement {
       if (!this._drag) return;
       const handle = this._drag;
       this._drag = null;
+      this._dragTouchId = null;
       this._handleEls[handle].classList.remove('is-active');
       if (ev && dialSvg.hasPointerCapture && dialSvg.hasPointerCapture(ev.pointerId)) {
         try { dialSvg.releasePointerCapture(ev.pointerId); } catch (_) {}
@@ -1180,6 +1183,7 @@ class HumidifierCard extends HTMLElement {
       this._commitThresholds();
     };
     const endPointer = (ev) => {
+      if (ev.pointerType === 'touch') return;
       if (this._dialHold) {
         this._cancelHold(this._dialHold.el);
         this._dialHold = null;
@@ -1188,6 +1192,7 @@ class HumidifierCard extends HTMLElement {
       endDrag(ev);
     };
     dialSvg.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'touch') return;
       if (ev.button !== undefined && ev.button !== 0) return;
       if (this._drag || this._dialHold || this._hold) return;
       const handle = handleAtPoint(toSvgPoint(ev));
@@ -1207,6 +1212,7 @@ class HumidifierCard extends HTMLElement {
       });
     });
     dialSvg.addEventListener('pointermove', (ev) => {
+      if (ev.pointerType === 'touch') return;
       if (this._dialHold) {
         const pending = this._dialHold;
         if (ev.pointerId !== pending.pointerId) return;
@@ -1224,6 +1230,71 @@ class HumidifierCard extends HTMLElement {
     dialSvg.addEventListener('pointerup', endPointer);
     dialSvg.addEventListener('pointercancel', endPointer);
     dialSvg.addEventListener('lostpointercapture', endPointer);
+
+    const findTouch = (list, id) => {
+      for (const touch of list || []) {
+        if (touch.identifier === id) return touch;
+      }
+      return null;
+    };
+    const startTouchHold = (touch, handle) => {
+      const el = this._handleEls[handle];
+      const pending = { id: touch.identifier, x: touch.clientX, y: touch.clientY, handle, el };
+      this._dialHold = pending;
+      this._startHold(el, () => {
+        if (this._dialHold !== pending) return;
+        this._dialHold = null;
+        this._drag = pending.handle;
+        this._dragTouchId = pending.id;
+        pending.el.classList.add('is-active');
+      });
+    };
+    dialSvg.addEventListener('touchstart', (ev) => {
+      if (this._drag || this._dialHold || this._hold) return;
+      for (const touch of ev.changedTouches) {
+        const handle = handleAtPoint(toSvgPoint(touch));
+        if (!handle) continue;
+        ev.preventDefault();
+        startTouchHold(touch, handle);
+        break;
+      }
+    }, { passive: false });
+    dialSvg.addEventListener('touchmove', (ev) => {
+      if (this._dialHold) {
+        const pending = this._dialHold;
+        const touch = findTouch(ev.changedTouches, pending.id) || findTouch(ev.touches, pending.id);
+        if (!touch) return;
+        if (Math.hypot(touch.clientX - pending.x, touch.clientY - pending.y) > HOLD_CANCEL_PX) {
+          this._cancelHold(pending.el);
+          this._dialHold = null;
+        }
+        ev.preventDefault();
+        return;
+      }
+      if (this._drag) {
+        const touch = findTouch(ev.changedTouches, this._dragTouchId) || findTouch(ev.touches, this._dragTouchId);
+        if (!touch) return;
+        applyPoint(touch);
+        ev.preventDefault();
+      }
+    }, { passive: false });
+    const endTouch = (ev) => {
+      if (this._dialHold) {
+        const pending = this._dialHold;
+        if (ev.type === 'touchcancel' || findTouch(ev.changedTouches, pending.id)) {
+          this._cancelHold(pending.el);
+          this._dialHold = null;
+        }
+        return;
+      }
+      if (this._drag) {
+        if (ev.type === 'touchcancel' || findTouch(ev.changedTouches, this._dragTouchId)) {
+          endDrag(null);
+        }
+      }
+    };
+    dialSvg.addEventListener('touchend', endTouch, { passive: false });
+    dialSvg.addEventListener('touchcancel', endTouch, { passive: false });
 
     for (const h of ['min', 'max']) {
       this._handleEls[h].addEventListener('keydown', (ev) => {
