@@ -1232,8 +1232,9 @@ class HumidifierCard extends HTMLElement {
     dialSvg.addEventListener('lostpointercapture', endPointer);
 
     const findTouch = (list, id) => {
-      for (const touch of list || []) {
-        if (touch.identifier === id) return touch;
+      if (!list) return null;
+      for (let i = 0; i < list.length; i += 1) {
+        if (list[i].identifier === id) return list[i];
       }
       return null;
     };
@@ -1251,7 +1252,8 @@ class HumidifierCard extends HTMLElement {
     };
     dialSvg.addEventListener('touchstart', (ev) => {
       if (this._drag || this._dialHold || this._hold) return;
-      for (const touch of ev.changedTouches) {
+      for (let i = 0; i < ev.changedTouches.length; i += 1) {
+        const touch = ev.changedTouches[i];
         const handle = handleAtPoint(toSvgPoint(touch));
         if (!handle) continue;
         ev.preventDefault();
