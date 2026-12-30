@@ -98,8 +98,9 @@ Behavior:
 The card's `rooms` names and `room_none_option` should match the helper options;
 the blueprint treats any helper value not matching a configured room name as
 all-room mode. `all_rooms` and `hint_*_all` are card display translations, not
-blueprint inputs. Use distinct room names; if duplicates exist, the first
-configured match wins in both the card and blueprint.
+blueprint inputs. Room names and sensor entity IDs are trimmed before matching.
+Use distinct room names; if duplicates exist, the first configured match wins
+in both the card and blueprint.
 
 ## Configuration
 
@@ -324,3 +325,47 @@ labels:
   pill and a footer problem count.
 - The card uses container queries and works from narrow phone widths (320 px)
   through two-column desktop widths (760 px+).
+
+## Tests
+
+The repository ships an offline pytest suite covering card rendering and config
+normalization, holds and pending states, thresholds dial pointer/touch/keyboard
+interactions, the visual editor, responsive layout, and both automation
+blueprints.
+
+Requirements: Python 3.11+ and Chromium. The fixtures use Playwright's bundled
+Chromium when installed (`playwright install chromium`); otherwise set
+`CHROMIUM_PATH` or provide a system `chromium`/`chromium-browser`.
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements-test.txt
+pytest
+```
+
+Isolation: the card module is injected inline into headless Chromium with the
+browser context offline, every request route aborted, and `fetch`,
+`XMLHttpRequest`, `WebSocket`, `EventSource` and `sendBeacon` blocked in page
+script. No Home Assistant instance, local server or page-initiated network
+traffic is used; the fixture fails if any request is observed or if the page
+raises an uncaught error. Blueprint tests parse the repository YAML and render
+real Jinja templates with a local interpreter that approximates the Home
+Assistant template constructs used by the blueprints (`strip()` +
+literal/numeric parsing, `states()`, `is_state()`, `as_timestamp()`, sequential
+variables, recorded undefined names). Home Assistant's trigger-transition
+arming and queued-mode execution are not modeled, and "offline" refers to
+page-initiated traffic only.
+
+Full test runs enforce 100% card statement/function coverage (V8 precise
+coverage via CDP, including every executable breakpoint) and require every
+blueprint `if`/inline-conditional test to be observed both true and false.
+Card coverage is statement-level, so sub-expression branches (`&&`, `||`, `?:`)
+are not measured separately. Partial test selections print a notice and skip
+the gates, so CI must run the bare full suite; set `CARD_COVERAGE_MIN` only for
+local coverage experiments. Tests exercise public DOM and UI behavior; defensive
+guards unreachable through the public API were removed rather than kept alive by
+private-method probes. Card tests cover widths from 320 px to 900 px,
+container-query breakpoints, touch target sizes, section collapse and long-text
+overflow.
+
