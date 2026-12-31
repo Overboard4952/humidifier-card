@@ -2,8 +2,8 @@ blueprint:
   name: Humidifier humidity controller
   description: >-
     State-based humidifier controller with selected-room and all-room modes,
-    MIN/MAX thresholds, window and home gating, a post-toggle debounce and
-    optional ventilation priority.
+    MIN/MAX thresholds, window and home gating, a post-toggle debounce,
+    optional threshold confirmation timers and optional ventilation priority.
   domain: automation
   source_url: https://github.com/Overboard4952/humidifier-card/blob/main/blueprints/automation/humidifier_controller.yaml
   input:
@@ -529,8 +529,30 @@ actions:
       - stop: Room sensors unavailable
   - if:
       - condition: template
-        value_template: "{{ confirmation_enabled == 'yes' and ((turn_on_timer | string | trim) == '' or (turn_off_timer | string | trim) == '' or states(turn_on_timer) not in ['idle', 'active', 'paused'] or states(turn_off_timer) not in ['idle', 'active', 'paused']) }}"
+        value_template: "{{ confirmation_enabled == 'yes' and ((turn_on_timer | string | trim) == '' or (turn_off_timer | string | trim) == '' or (turn_on_timer | string | trim) == (turn_off_timer | string | trim) or states(turn_on_timer) not in ['idle', 'active', 'paused'] or states(turn_off_timer) not in ['idle', 'active', 'paused']) }}"
     then:
+      - if:
+          - condition: template
+            value_template: "{{ (turn_on_timer | string | trim) != '' and states(turn_on_timer) in ['active', 'paused'] }}"
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: "{{ turn_on_timer }}"
+      - if:
+          - condition: template
+            value_template: "{{ (turn_off_timer | string | trim) != '' and states(turn_off_timer) in ['active', 'paused'] }}"
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: "{{ turn_off_timer }}"
+      - if:
+          - condition: state
+            entity_id: !input humidifier_entity
+            state: "on"
+        then:
+          - action: humidifier.turn_off
+            target:
+              entity_id: !input humidifier_entity
       - stop: Confirmation timer unavailable
   - if:
       - condition: template
@@ -589,6 +611,20 @@ actions:
             value_template: "{{ confirmation_enabled != 'yes' }}"
         then:
           - if:
+              - condition: template
+                value_template: "{{ (turn_on_timer | string | trim) != '' and states(turn_on_timer) in ['active', 'paused'] }}"
+            then:
+              - action: timer.cancel
+                target:
+                  entity_id: "{{ turn_on_timer }}"
+          - if:
+              - condition: template
+                value_template: "{{ (turn_off_timer | string | trim) != '' and states(turn_off_timer) in ['active', 'paused'] }}"
+            then:
+              - action: timer.cancel
+                target:
+                  entity_id: "{{ turn_off_timer }}"
+          - if:
               - condition: state
                 entity_id: !input humidifier_entity
                 state: "on"
@@ -621,7 +657,7 @@ actions:
           - variables:
               debounce_remaining: >-
                 {% set elapsed = as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed) %}
-                {{ [0, (debounce_seconds | int(0)) - elapsed] | max | int }}
+                {{ [0, (debounce_seconds | int(0)) - elapsed] | max | round(0, 'ceil') | int }}
               confirm_duration: >-
                 {% set remaining = debounce_remaining | int(0) %}
                 {% set confirm = confirm_seconds | int(0) %}
@@ -681,20 +717,32 @@ actions:
                 then:
                   - if:
                       - condition: template
-                        value_template: "{{ states(turn_on_timer) == 'paused' or (trigger.id | default('') == 'room_changed' and states(turn_on_timer) == 'active') }}"
+                        value_template: "{{ any_high != 'yes' }}"
                     then:
-                      - action: timer.cancel
-                        target:
-                          entity_id: "{{ turn_on_timer }}"
-                  - if:
-                      - condition: template
-                        value_template: "{{ trigger.id | default('') == 'room_changed' or states(turn_on_timer) in ['idle', 'paused'] }}"
-                    then:
-                      - action: timer.start
-                        target:
-                          entity_id: "{{ turn_on_timer }}"
-                        data:
-                          duration: "{{ confirm_duration }}"
+                      - if:
+                          - condition: template
+                            value_template: "{{ states(turn_on_timer) == 'paused' or (trigger.id | default('') == 'room_changed' and states(turn_on_timer) == 'active') }}"
+                        then:
+                          - action: timer.cancel
+                            target:
+                              entity_id: "{{ turn_on_timer }}"
+                      - if:
+                          - condition: template
+                            value_template: "{{ trigger.id | default('') == 'room_changed' or states(turn_on_timer) in ['idle', 'paused'] }}"
+                        then:
+                          - action: timer.start
+                            target:
+                              entity_id: "{{ turn_on_timer }}"
+                            data:
+                              duration: "{{ confirm_duration }}"
+                    else:
+                      - if:
+                          - condition: template
+                            value_template: "{{ states(turn_on_timer) == 'paused' or (trigger.id | default('') == 'room_changed' and states(turn_on_timer) == 'active') }}"
+                        then:
+                          - action: timer.cancel
+                            target:
+                              entity_id: "{{ turn_on_timer }}"
                 else:
                   - if:
                       - condition: template

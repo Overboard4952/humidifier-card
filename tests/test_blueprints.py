@@ -455,6 +455,29 @@ def call_rows(result):
                       "sensor.r2": "50"}, "timer_finished", timer_event(TIMER_ON), 200,
                      [("humidifier.turn_on", "humidifier.test", None)], "Turn-on confirmed",
                      id="single-configured-room-all-room-confirms"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "input_select.room": "Nie wybrano",
+                                  "sensor.r1": "39", "sensor.r2": "50"}, "periodic", None, 200,
+                     [], None, id="off-low-high-wins-no-turn-on-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "input_select.room": "Nie wybrano",
+                                  "sensor.r1": "39", "sensor.r2": "50", "timer.turn_on": "active"}, "periodic", None, 200,
+                     [], None, id="off-low-high-wins-keeps-active-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "input_select.room": "Nie wybrano",
+                                  "sensor.r1": "39", "sensor.r2": "50", "timer.turn_on": "paused"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON], None, id="off-low-high-wins-clears-paused-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "input_select.room": "Nie wybrano",
+                                  "sensor.r1": "39", "sensor.r2": "50", "timer.turn_on": "active"}, "room_changed", None, 200,
+                     [TIMER_CANCEL_ON], None, id="room-switch-low-high-clears-active-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50",
+                                  "timer.turn_on": "unavailable", "timer.turn_off": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_OFF, ("humidifier.turn_off", "humidifier.test", None)],
+                     "Confirmation timer unavailable", id="timer-unavailable-turns-off-running"),
+        pytest.param({"confirm_seconds": 60, "turn_on_timer": "timer.same", "turn_off_timer": "timer.same"},
+                     {"humidifier.test": "off", "sensor.r1": "39"}, "periodic", None, 200,
+                     [], "Confirmation timer unavailable", id="duplicate-timer-entities-stop"),
+        pytest.param({"confirm_seconds": 0}, {"humidifier.test": "off", "sensor.r1": "39",
+                                              "timer.turn_on": "active", "timer.turn_off": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON, TIMER_CANCEL_OFF, ("humidifier.turn_on", "humidifier.test", None)],
+                     None, id="confirmation-disabled-cancels-stale-timers"),
     ],
 )
 def test_controller_confirmation_scenarios(
@@ -466,6 +489,28 @@ def test_controller_confirmation_scenarios(
     assert call_rows(result) == expected_calls
     assert result.stopped == expected_stopped
     assert result.conditions_passed is True
+
+
+def test_controller_confirmation_rounds_debounce_up(controller_factory):
+    run = controller_factory(inputs=CONFIRM_ON, states={"humidifier.test": "off", "sensor.r1": "39"})
+    run.harness.set_state("humidifier.test", "off", ago=10.4)
+    started = run.run("periodic")
+    assert call_rows(started) == [("timer.start", TIMER_ON, "00:02:50")]
+    run.harness.calls.clear()
+    run.harness.clock.advance(170)
+    finished = run.run("timer_finished", variables=timer_event(TIMER_ON))
+    assert call_rows(finished) == [("humidifier.turn_on", "humidifier.test", None)]
+    assert finished.stopped == "Turn-on confirmed"
+
+    run = controller_factory(inputs=CONFIRM_ON, states={"humidifier.test": "on", "sensor.r1": "50"})
+    run.harness.set_state("humidifier.test", "on", ago=30.7)
+    started = run.run("periodic")
+    assert call_rows(started) == [("timer.start", TIMER_OFF, "00:02:30")]
+    run.harness.calls.clear()
+    run.harness.clock.advance(150)
+    finished = run.run("timer_finished", variables=timer_event(TIMER_OFF))
+    assert call_rows(finished) == [("humidifier.turn_off", "humidifier.test", None)]
+    assert finished.stopped == "Turn-off confirmed"
 
 
 def test_controller_variables_are_rendered_sequentially(controller_factory):

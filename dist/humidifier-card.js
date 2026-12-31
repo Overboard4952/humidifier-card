@@ -966,8 +966,8 @@ class HumidifierCard extends HTMLElement {
               </div>
               <div class="v2-rooms" data-rooms></div>
               <div class="v2-timers" data-timers hidden>
-                <span class="timer-chip" data-timer="on"><span data-timer-label></span><b data-timer-value></b></span>
-                <span class="timer-chip" data-timer="off"><span data-timer-label></span><b data-timer-value></b></span>
+                <span class="timer-chip" role="group" data-timer="on"><span data-timer-label></span><b data-timer-value></b></span>
+                <span class="timer-chip" role="group" data-timer="off"><span data-timer-label></span><b data-timer-value></b></span>
               </div>
             </div>
             <div class="v2-controls-panel">
@@ -2146,7 +2146,12 @@ class HumidifierCardEditor extends HTMLElement {
         <input class="grow" data-fan-field="label" value="${escapeHtml(level.label)}" placeholder="${escapeHtml(t.fan_label)}" autocomplete="off">
         <button type="button" class="small" data-remove-fan>${escapeHtml(t.remove)}</button>
       </div>`).join('');
-    const checkbox = (key, labelKey, defaultChecked = true) => `<label class="check"><input type="checkbox" data-bool="${key}"${(isDefined(cfg[key]) ? cfg[key] !== false : defaultChecked) ? ' checked' : ''}> ${escapeHtml(t[labelKey])}</label>`;
+    const checkbox = (key, labelKey, defaultChecked = true) => {
+      const checked = key === 'show_timers'
+        ? cfg[key] === true
+        : (isDefined(cfg[key]) ? cfg[key] !== false : defaultChecked);
+      return `<label class="check"><input type="checkbox" data-bool="${key}"${checked ? ' checked' : ''}> ${escapeHtml(t[labelKey])}</label>`;
+    };
     const sectionChecks = EDITOR_SECTION_FLAGS.map((key) => checkbox(key, key, key !== 'show_timers')).join('');
     const labelsJson = JSON.stringify(cfg.labels && typeof cfg.labels === 'object' ? cfg.labels : {}, null, 2);
     const translationsJson = JSON.stringify(cfg.translations && typeof cfg.translations === 'object' ? cfg.translations : {}, null, 2);

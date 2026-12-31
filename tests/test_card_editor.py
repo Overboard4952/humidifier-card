@@ -275,6 +275,9 @@ def test_editor_timer_options(editor):
     ui.set_value('[data-key="turn_on_timer"]', "")
     assert "turn_on_timer" not in last_event(ui)
 
+    string_ui = editor(config={"show_timers": "true"})
+    assert string_ui.prop('[data-bool="show_timers"]', "checked") is False
+
 
 def test_editor_escaping(editor):
     ui = editor(config={

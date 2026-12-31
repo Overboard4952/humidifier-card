@@ -1771,6 +1771,7 @@ def test_card_timers_countdown_ticks_and_hides_on_expiry(card):
     assert ui.text('[data-timer="on"] [data-timer-label]') == "Włączy się za"
     assert ui.text('[data-timer="on"] [data-timer-value]') == "0:45"
     assert ui.attr('[data-timer="on"]', "aria-label") == "Włączy się za 0:45"
+    assert ui.attr('[data-timer="on"]', "role") == "group"
     assert ui.eval_js("() => window.__harness.intervalCount()") == 1
     ui.set_states({"sensor.deb170_bmehumidity": "39.3"})
     ui.set_states({"sensor.deb170_bmehumidity": "39.4"})

@@ -59,9 +59,9 @@ Create these helpers first:
 - `input_boolean` for the automation enable switch.
 - `input_number` helpers for MIN and MAX humidity.
 - Optional: window binary sensors, `zone.home`, and the ventilation switch.
-- When Threshold confirmation is above 0: two timer helpers (for example
-  `timer.nawilzacz_wlaczenie` and `timer.nawilzacz_wylaczenie`, each 60 s
-  duration, restore enabled).
+- When Threshold confirmation is above 0: two distinct timer helpers (for
+  example `timer.nawilzacz_wlaczenie` and `timer.nawilzacz_wylaczenie`, each
+  60 s duration, restore enabled).
 
 Blueprint inputs:
 
@@ -94,15 +94,18 @@ Behavior:
   turn-on timer follows the low condition while the humidifier is off; the
   turn-off timer follows the high condition while it is on. A single noisy
   sample on the other room cannot cancel a running countdown; high-wins is
-  re-checked when the turn-on timer finishes. A paused timer is treated as an
-  interrupted confirmation and restarts with a full duration if the condition
-  is still true.
+  re-checked when the turn-on timer finishes. When high-wins currently blocks
+  a start (one room low, another high), no turn-on timer is started; an
+  already running timer is kept until it expires. A paused timer is treated
+  as an interrupted confirmation and restarts with a full duration if the
+  condition is still true.
 - Switching the room selector discards any pending confirmation and starts a
   fresh full window for the new selection. With only one configured room,
   all-room mode uses that room for every check.
-- If confirmation is above 0 and either timer is missing, empty, unknown or
-  unavailable, the automation stops without toggling until the timer helpers
-  are valid.
+- If confirmation is above 0 and either timer is missing, empty, the same
+  entity, unknown or unavailable, pending timers are cancelled, a running
+  humidifier is turned off, and the automation stops with
+  `Confirmation timer unavailable`.
 - The confirmation timer's duration is the larger of the confirmation time and
   the remaining post-toggle debounce, so the countdown shows the earliest
   allowed toggle. Humidity-driven turns on/off are blocked for the debounce
@@ -113,8 +116,9 @@ Behavior:
   (`zone.home <= 0`), any window not closed, invalid thresholds, or
   unavailable configured room sensor. These cancel pending timers and turn the
   humidifier off when it is running. An unavailable humidifier stops the
-  automation without a service call. Selected-room mode checks only the
-  selected room sensor; all-room mode checks every configured room sensor.
+  automation without a humidifier service call; pending timer helpers are
+  still cancelled. Selected-room mode checks only the selected room sensor;
+  all-room mode checks every configured room sensor.
 - `humidifier_ventilation_priority` turns the ventilation switch off while
   the humidifier is on.
 
