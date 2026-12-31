@@ -581,6 +581,9 @@ CONTROLLER_DEFAULT_INPUTS = {
     "window_sensors": ["binary_sensor.window"],
     "ventilation_switch": "switch.vent",
     "debounce_seconds": 180,
+    "confirm_seconds": 0,
+    "turn_on_timer": "timer.turn_on",
+    "turn_off_timer": "timer.turn_off",
 }
 
 CONTROLLER_DEFAULT_STATES = {
@@ -594,6 +597,8 @@ CONTROLLER_DEFAULT_STATES = {
     "switch.vent": "off",
     "sensor.r1": "39.0",
     "sensor.r2": "50.0",
+    "timer.turn_on": "idle",
+    "timer.turn_off": "idle",
 }
 
 

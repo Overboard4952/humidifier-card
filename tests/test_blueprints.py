@@ -28,10 +28,11 @@ PRIORITY = ROOT / "blueprints" / "automation" / "humidifier_ventilation_priority
             "queued",
             3,
             {
-                "low_humidity", "high_humidity", "sensors_unavailable",
-                "room_changed", "window_changed", "home_changed",
+                "low_humidity", "high_humidity", "low_cleared", "high_cleared",
+                "sensors_unavailable", "room_changed", "window_changed", "home_changed",
                 "auto_disabled", "auto_enabled", "min_threshold_changed",
-                "max_threshold_changed", "humidifier_changed", "ha_started", "periodic",
+                "max_threshold_changed", "humidifier_changed", "timer_finished",
+                "ha_started", "periodic",
             },
         ),
         (
@@ -79,7 +80,9 @@ def test_blueprint_structure(path, mode, max_value, required_trigger_ids):
         assert "trigger_variables" in raw
         assert "variables" not in raw
         template_triggers = {t["id"] for t in triggers if t.get("trigger") == "template"}
-        assert template_triggers == {"low_humidity", "high_humidity", "sensors_unavailable"}
+        assert template_triggers == {
+            "low_humidity", "high_humidity", "low_cleared", "high_cleared", "sensors_unavailable",
+        }
     else:
         assert "trigger_variables" not in raw
         assert "variables" in raw
@@ -196,12 +199,15 @@ def test_blueprint_structure(path, mode, max_value, required_trigger_ids):
 )
 def test_controller_trigger_templates(controller_factory, inputs, states, expected):
     run = controller_factory(inputs=inputs, states=states)
+    low, high, unavailable = expected
     actual = (
         run.trigger_template("low_humidity"),
         run.trigger_template("high_humidity"),
+        run.trigger_template("low_cleared"),
+        run.trigger_template("high_cleared"),
         run.trigger_template("sensors_unavailable"),
     )
-    assert actual == expected
+    assert actual == (low, high, not low, not high, unavailable)
 
 
 def test_controller_trigger_template_lookup_errors(controller_factory):
@@ -331,6 +337,133 @@ def test_controller_action_scenarios(controller_factory, inputs, states, trigger
     result = run.run(trigger_id)
     actual_calls = [(call.action, call.entity_id) for call in result.calls]
     assert actual_calls == expected_calls
+    assert result.stopped == expected_stopped
+    assert result.conditions_passed is True
+
+
+CONFIRM_ON = {"confirm_seconds": 60}
+TIMER_ON = "timer.turn_on"
+TIMER_OFF = "timer.turn_off"
+TIMER_START_ON_60 = ("timer.start", TIMER_ON, "00:01:00")
+TIMER_START_OFF_60 = ("timer.start", TIMER_OFF, "00:01:00")
+TIMER_CANCEL_ON = ("timer.cancel", TIMER_ON, None)
+TIMER_CANCEL_OFF = ("timer.cancel", TIMER_OFF, None)
+
+
+def timer_event(entity_id):
+    return {
+        "trigger": {
+            "id": "timer_finished",
+            "platform": "event",
+            "event": {"event_type": "timer.finished", "data": {"entity_id": entity_id}},
+        }
+    }
+
+
+def call_rows(result):
+    return [(call.action, call.entity_id, call.data.get("duration")) for call in result.calls]
+
+
+@pytest.mark.parametrize(
+    "inputs,states,trigger_id,trigger_vars,hum_ago,expected_calls,expected_stopped",
+    [
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39"}, "periodic", None, 200,
+                     [TIMER_START_ON_60], None, id="off-low-starts-turn-on-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39"}, "periodic", None, 10,
+                     [("timer.start", TIMER_ON, "00:02:50")], None, id="off-low-includes-debounce-remaining"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "timer.turn_on": "active"}, "periodic", None, 200,
+                     [], None, id="off-low-active-timer-keeps-running"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "timer.turn_on": "paused"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON, TIMER_START_ON_60], None, id="off-low-paused-timer-restarts-fresh"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "42", "timer.turn_on": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON], None, id="off-ready-cancels-turn-on-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "42", "timer.turn_on": "paused"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON], None, id="off-ready-cancels-paused-turn-on-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "50", "timer.turn_off": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_OFF], None, id="off-high-cancels-turn-off-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50"}, "periodic", None, 200,
+                     [TIMER_START_OFF_60], None, id="on-high-starts-turn-off-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50"}, "periodic", None, 10,
+                     [("timer.start", TIMER_OFF, "00:02:50")], None, id="on-high-includes-debounce-remaining"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50", "timer.turn_off": "active"}, "periodic", None, 200,
+                     [], None, id="on-high-active-timer-keeps-running"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50", "timer.turn_off": "paused"}, "periodic", None, 200,
+                     [TIMER_CANCEL_OFF, TIMER_START_OFF_60], None, id="on-high-paused-timer-restarts-fresh"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "42", "timer.turn_off": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_OFF], None, id="on-ready-cancels-turn-off-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "39", "timer.turn_on": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON], None, id="on-low-cancels-turn-on-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50", "timer.turn_on": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON, TIMER_START_OFF_60], None, id="on-high-cancels-turn-on-and-starts-turn-off"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39"}, "timer_finished", timer_event(TIMER_ON), 200,
+                     [("humidifier.turn_on", "humidifier.test", None)], "Turn-on confirmed", id="turn-on-confirmed"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "switch.vent": "on"}, "timer_finished", timer_event(TIMER_ON), 200,
+                     [("switch.turn_off", "switch.vent", None), ("humidifier.turn_on", "humidifier.test", None)],
+                     "Turn-on confirmed", id="turn-on-confirmed-vent-off-first"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "input_select.room": "Nie wybrano", "sensor.r1": "39",
+                                  "sensor.r2": "50"}, "timer_finished", timer_event(TIMER_ON), 200,
+                     [], "Turn-on not confirmed", id="turn-on-high-wins"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39"}, "timer_finished", timer_event(TIMER_ON), 10,
+                     [], "Turn-on not confirmed", id="turn-on-debounce-blocked"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "39"}, "timer_finished", timer_event(TIMER_ON), 200,
+                     [], "Turn-on not confirmed", id="turn-on-when-already-on"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50"}, "timer_finished", timer_event(TIMER_OFF), 200,
+                     [("humidifier.turn_off", "humidifier.test", None)], "Turn-off confirmed", id="turn-off-confirmed"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "42"}, "timer_finished", timer_event(TIMER_OFF), 200,
+                     [], "Turn-off not confirmed", id="turn-off-no-high"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50"}, "timer_finished", timer_event(TIMER_OFF), 10,
+                     [], "Turn-off not confirmed", id="turn-off-debounce-blocked"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "50"}, "timer_finished", timer_event(TIMER_OFF), 200,
+                     [], "Turn-off not confirmed", id="turn-off-when-off"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39"}, "timer_finished",
+                     timer_event("timer.other"), 200, [], "Unrelated timer", id="unrelated-timer-ignored"),
+        pytest.param({"confirm_seconds": 0}, {"humidifier.test": "off", "sensor.r1": "39"}, "timer_finished",
+                     timer_event(TIMER_ON), 200, [], "Confirmation disabled", id="timer-finished-confirmation-disabled"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "timer.turn_on": "unavailable"}, "periodic", None, 200,
+                     [], "Confirmation timer unavailable", id="timer-unavailable-stops"),
+        pytest.param({"confirm_seconds": 60, "turn_on_timer": ""},
+                     {"humidifier.test": "off", "sensor.r1": "39"}, "periodic", None, 200,
+                     [], "Confirmation timer unavailable", id="timer-input-empty-stops"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "binary_sensor.window": "on",
+                                  "timer.turn_on": "active", "timer.turn_off": "active"}, "periodic", None, 200,
+                     [TIMER_CANCEL_ON, TIMER_CANCEL_OFF], "Away or window open", id="hard-gate-cancels-timers"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "42", "timer.turn_on": "active"},
+                     "room_changed", None, 200, [TIMER_CANCEL_ON], None, id="room-switch-false-cancels-timer"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "timer.turn_on": "active"},
+                     "room_changed", None, 200, [TIMER_CANCEL_ON, TIMER_START_ON_60], None,
+                     id="room-switch-true-cancels-and-restarts-fresh"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "on", "sensor.r1": "50", "timer.turn_off": "active"},
+                     "room_changed", None, 200, [TIMER_CANCEL_OFF, TIMER_START_OFF_60], None,
+                     id="room-switch-on-high-restarts-fresh"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "sensor.r2": "50",
+                                  "timer.turn_on": "active"},
+                     "room_changed", None, 200, [TIMER_CANCEL_ON, TIMER_START_ON_60], None,
+                     id="selected-room-switch-ignores-other-room-high"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "sensor.r2": "50"},
+                     "timer_finished", timer_event(TIMER_ON), 200,
+                     [("humidifier.turn_on", "humidifier.test", None)], "Turn-on confirmed",
+                     id="selected-room-confirm-ignores-other-room-high"),
+        pytest.param(CONFIRM_ON, {"humidifier.test": "off", "sensor.r1": "39", "sensor.r2": "unavailable"},
+                     "periodic", None, 200, [TIMER_START_ON_60], None,
+                     id="selected-room-ignores-other-room-unavailable"),
+        pytest.param({"confirm_seconds": 60, "room_2_name": "", "room_2_sensor": ""},
+                     {"humidifier.test": "off", "input_select.room": "Nie wybrano", "sensor.r1": "39",
+                      "sensor.r2": "50"}, "periodic", None, 200, [TIMER_START_ON_60], None,
+                     id="single-configured-room-all-room-starts-timer"),
+        pytest.param({"confirm_seconds": 60, "room_2_name": "", "room_2_sensor": ""},
+                     {"humidifier.test": "off", "input_select.room": "Nie wybrano", "sensor.r1": "39",
+                      "sensor.r2": "50"}, "timer_finished", timer_event(TIMER_ON), 200,
+                     [("humidifier.turn_on", "humidifier.test", None)], "Turn-on confirmed",
+                     id="single-configured-room-all-room-confirms"),
+    ],
+)
+def test_controller_confirmation_scenarios(
+    controller_factory, inputs, states, trigger_id, trigger_vars, hum_ago, expected_calls, expected_stopped
+):
+    run = controller_factory(inputs=inputs, states=states)
+    run.harness.set_state("humidifier.test", run.harness.states_map["humidifier.test"].state, ago=hum_ago)
+    result = run.run(trigger_id, variables=trigger_vars)
+    assert call_rows(result) == expected_calls
     assert result.stopped == expected_stopped
     assert result.conditions_passed is True
 

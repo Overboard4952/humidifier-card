@@ -112,6 +112,30 @@ blueprint:
           max: 3600
           step: 1
           unit_of_measurement: s
+    confirm_seconds:
+      name: Threshold confirmation (seconds)
+      description: How long the threshold condition must stay true before a toggle; 0 disables confirmation.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+    turn_on_timer:
+      name: Turn-on countdown timer (optional)
+      description: Timer helper started while waiting to confirm a turn on.
+      default: ""
+      selector:
+        entity:
+          domain: timer
+    turn_off_timer:
+      name: Turn-off countdown timer (optional)
+      description: Timer helper started while waiting to confirm a turn off.
+      default: ""
+      selector:
+        entity:
+          domain: timer
 
 trigger_variables:
   humidifier_entity: !input humidifier_entity
@@ -123,6 +147,9 @@ trigger_variables:
   window_sensors: !input window_sensors
   ventilation_switch: !input ventilation_switch
   debounce_seconds: !input debounce_seconds
+  confirm_seconds: !input confirm_seconds
+  turn_on_timer: !input turn_on_timer
+  turn_off_timer: !input turn_off_timer
   room_1_name: !input room_1_name
   room_1_sensor: !input room_1_sensor
   room_2_name: !input room_2_name
@@ -194,6 +221,66 @@ triggers:
       {% endif %}
       {{ ns.hit }}
   - trigger: template
+    id: low_cleared
+    value_template: >-
+      {% set min_val = states(min_humidity_entity) | float(none) %}
+      {% set max_val = states(max_humidity_entity) | float(none) %}
+      {% set sel = states(room_selector) | string | trim | lower %}
+      {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] | map('string') | map('trim') | list %}
+      {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] | map('string') | map('trim') | list %}
+      {% set lower_names = names | map('lower') | list %}
+      {% set ns_sel = namespace(sensor='') %}
+      {% for name in names %}
+        {% if ns_sel.sensor == '' and name != '' and sensors[loop.index0] != '' and lower_names[loop.index0] == sel %}
+          {% set ns_sel.sensor = sensors[loop.index0] %}
+        {% endif %}
+      {% endfor %}
+      {% set ns = namespace(hit=false) %}
+      {% if min_val is number and max_val is number and min_val < max_val %}
+        {% if ns_sel.sensor != '' %}
+          {% set v = states(ns_sel.sensor) | float(none) %}
+          {% if v is number and v < min_val %}{% set ns.hit = true %}{% endif %}
+        {% else %}
+          {% for name in names %}
+            {% if name != '' and sensors[loop.index0] != '' %}
+              {% set v = states(sensors[loop.index0]) | float(none) %}
+              {% if v is number and v < min_val %}{% set ns.hit = true %}{% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endif %}
+      {{ not ns.hit }}
+  - trigger: template
+    id: high_cleared
+    value_template: >-
+      {% set min_val = states(min_humidity_entity) | float(none) %}
+      {% set max_val = states(max_humidity_entity) | float(none) %}
+      {% set sel = states(room_selector) | string | trim | lower %}
+      {% set names = [room_1_name, room_2_name, room_3_name, room_4_name] | map('string') | map('trim') | list %}
+      {% set sensors = [room_1_sensor, room_2_sensor, room_3_sensor, room_4_sensor] | map('string') | map('trim') | list %}
+      {% set lower_names = names | map('lower') | list %}
+      {% set ns_sel = namespace(sensor='') %}
+      {% for name in names %}
+        {% if ns_sel.sensor == '' and name != '' and sensors[loop.index0] != '' and lower_names[loop.index0] == sel %}
+          {% set ns_sel.sensor = sensors[loop.index0] %}
+        {% endif %}
+      {% endfor %}
+      {% set ns = namespace(hit=false) %}
+      {% if min_val is number and max_val is number and min_val < max_val %}
+        {% if ns_sel.sensor != '' %}
+          {% set v = states(ns_sel.sensor) | float(none) %}
+          {% if v is number and v >= max_val %}{% set ns.hit = true %}{% endif %}
+        {% else %}
+          {% for name in names %}
+            {% if name != '' and sensors[loop.index0] != '' %}
+              {% set v = states(sensors[loop.index0]) | float(none) %}
+              {% if v is number and v >= max_val %}{% set ns.hit = true %}{% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endif %}
+      {{ not ns.hit }}
+  - trigger: template
     id: sensors_unavailable
     value_template: >-
       {% set sel = states(room_selector) | string | trim | lower %}
@@ -250,6 +337,9 @@ triggers:
     to:
       - "on"
       - "off"
+  - trigger: event
+    event_type: timer.finished
+    id: timer_finished
   - trigger: homeassistant
     event: start
     id: ha_started
@@ -340,6 +430,44 @@ actions:
           {% endif %}
         {% endif %}
         {{ 'yes' if ns.hit else 'no' }}
+      thresholds_invalid: >-
+        {% set min_val = states(min_humidity_entity) | float(none) %}
+        {% set max_val = states(max_humidity_entity) | float(none) %}
+        {{ 'yes' if min_val is not number or max_val is not number or min_val >= max_val else 'no' }}
+      away_or_window: >-
+        {% set ns = namespace(open=false) %}
+        {% for w in window_sensors %}
+          {% if states(w) != 'off' %}{% set ns.open = true %}{% endif %}
+        {% endfor %}
+        {{ 'yes' if states(home_zone) | int(0) <= 0 or ns.open else 'no' }}
+      sensors_bad: >-
+        {% if selected_sensor != '' %}
+          {{ 'yes' if selected_numeric != 'yes' else 'no' }}
+        {% else %}
+          {{ 'yes' if configured_count | int == 0 or numeric_count | int != configured_count | int else 'no' }}
+        {% endif %}
+      hard_gate_active: >-
+        {{ 'yes' if states(humidifier_entity) not in ['on', 'off'] or not is_state(automation_helper, 'on') or thresholds_invalid == 'yes' or away_or_window == 'yes' or sensors_bad == 'yes' else 'no' }}
+      confirmation_enabled: >-
+        {{ 'yes' if (confirm_seconds | int(0)) > 0 else 'no' }}
+  - if:
+      - condition: template
+        value_template: "{{ hard_gate_active == 'yes' }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ (turn_on_timer | string | trim) != '' and states(turn_on_timer) in ['active', 'paused'] }}"
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: "{{ turn_on_timer }}"
+      - if:
+          - condition: template
+            value_template: "{{ (turn_off_timer | string | trim) != '' and states(turn_off_timer) in ['active', 'paused'] }}"
+        then:
+          - action: timer.cancel
+            target:
+              entity_id: "{{ turn_off_timer }}"
   - if:
       - condition: template
         value_template: "{{ states(humidifier_entity) not in ['on', 'off'] }}"
@@ -362,10 +490,7 @@ actions:
       - stop: Automation helper off
   - if:
       - condition: template
-        value_template: >-
-          {% set min_val = states(min_humidity_entity) | float(none) %}
-          {% set max_val = states(max_humidity_entity) | float(none) %}
-          {{ min_val is not number or max_val is not number or min_val >= max_val }}
+        value_template: "{{ thresholds_invalid == 'yes' }}"
     then:
       - if:
           - condition: state
@@ -378,12 +503,7 @@ actions:
       - stop: Invalid humidity thresholds
   - if:
       - condition: template
-        value_template: >-
-          {% set ns = namespace(window_open=false) %}
-          {% for w in window_sensors %}
-            {% if states(w) != 'off' %}{% set ns.window_open = true %}{% endif %}
-          {% endfor %}
-          {{ states(home_zone) | int(0) <= 0 or ns.window_open }}
+        value_template: "{{ away_or_window == 'yes' }}"
     then:
       - if:
           - condition: state
@@ -396,12 +516,7 @@ actions:
       - stop: Away or window open
   - if:
       - condition: template
-        value_template: >-
-          {% if selected_sensor != '' %}
-            {{ selected_numeric != 'yes' }}
-          {% else %}
-            {{ configured_count | int == 0 or numeric_count | int != configured_count | int }}
-          {% endif %}
+        value_template: "{{ sensors_bad == 'yes' }}"
     then:
       - if:
           - condition: state
@@ -413,34 +528,181 @@ actions:
               entity_id: !input humidifier_entity
       - stop: Room sensors unavailable
   - if:
-      - condition: state
-        entity_id: !input humidifier_entity
-        state: "on"
+      - condition: template
+        value_template: "{{ confirmation_enabled == 'yes' and ((turn_on_timer | string | trim) == '' or (turn_off_timer | string | trim) == '' or states(turn_on_timer) not in ['idle', 'active', 'paused'] or states(turn_off_timer) not in ['idle', 'active', 'paused']) }}"
+    then:
+      - stop: Confirmation timer unavailable
+  - if:
+      - condition: template
+        value_template: "{{ trigger.platform == 'event' and trigger.event.event_type == 'timer.finished' }}"
     then:
       - if:
           - condition: template
-            value_template: >-
-              {{ any_high == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+            value_template: "{{ confirmation_enabled != 'yes' }}"
         then:
-          - action: humidifier.turn_off
-            target:
-              entity_id: !input humidifier_entity
+          - stop: Confirmation disabled
+      - if:
+          - condition: template
+            value_template: "{{ trigger.event.data.entity_id == turn_on_timer }}"
+        then:
+          - if:
+              - condition: state
+                entity_id: !input humidifier_entity
+                state: "off"
+              - condition: template
+                value_template: >-
+                  {{ any_low == 'yes' and any_high != 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ ventilation_switch != '' and is_state(ventilation_switch, 'on') }}"
+                then:
+                  - action: switch.turn_off
+                    target:
+                      entity_id: "{{ ventilation_switch }}"
+              - action: humidifier.turn_on
+                target:
+                  entity_id: !input humidifier_entity
+              - stop: Turn-on confirmed
+          - stop: Turn-on not confirmed
+      - if:
+          - condition: template
+            value_template: "{{ trigger.event.data.entity_id == turn_off_timer }}"
+        then:
+          - if:
+              - condition: state
+                entity_id: !input humidifier_entity
+                state: "on"
+              - condition: template
+                value_template: >-
+                  {{ any_high == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+            then:
+              - action: humidifier.turn_off
+                target:
+                  entity_id: !input humidifier_entity
+              - stop: Turn-off confirmed
+          - stop: Turn-off not confirmed
+      - stop: Unrelated timer
     else:
       - if:
           - condition: template
-            value_template: >-
-              {{ any_high != 'yes' and any_low == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+            value_template: "{{ confirmation_enabled != 'yes' }}"
         then:
           - if:
-              - condition: template
-                value_template: "{{ ventilation_switch != '' and is_state(ventilation_switch, 'on') }}"
+              - condition: state
+                entity_id: !input humidifier_entity
+                state: "on"
             then:
-              - action: switch.turn_off
-                target:
-                  entity_id: "{{ ventilation_switch }}"
-          - action: humidifier.turn_on
-            target:
-              entity_id: !input humidifier_entity
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ any_high == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+                then:
+                  - action: humidifier.turn_off
+                    target:
+                      entity_id: !input humidifier_entity
+            else:
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ any_high != 'yes' and any_low == 'yes' and (as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed)) >= (debounce_seconds | int(0)) }}
+                then:
+                  - if:
+                      - condition: template
+                        value_template: "{{ ventilation_switch != '' and is_state(ventilation_switch, 'on') }}"
+                    then:
+                      - action: switch.turn_off
+                        target:
+                          entity_id: "{{ ventilation_switch }}"
+                  - action: humidifier.turn_on
+                    target:
+                      entity_id: !input humidifier_entity
+        else:
+          - variables:
+              debounce_remaining: >-
+                {% set elapsed = as_timestamp(now()) - as_timestamp(states[humidifier_entity].last_changed) %}
+                {{ [0, (debounce_seconds | int(0)) - elapsed] | max | int }}
+              confirm_duration: >-
+                {% set remaining = debounce_remaining | int(0) %}
+                {% set confirm = confirm_seconds | int(0) %}
+                {% set total = [remaining, confirm] | max | int %}
+                {{ '%02d:%02d:%02d' | format(total // 3600, (total % 3600) // 60, total % 60) }}
+          - if:
+              - condition: state
+                entity_id: !input humidifier_entity
+                state: "on"
+            then:
+              - if:
+                  - condition: template
+                    value_template: "{{ (turn_on_timer | string | trim) != '' and states(turn_on_timer) in ['active', 'paused'] }}"
+                then:
+                  - action: timer.cancel
+                    target:
+                      entity_id: "{{ turn_on_timer }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ any_high == 'yes' }}"
+                then:
+                  - if:
+                      - condition: template
+                        value_template: "{{ states(turn_off_timer) == 'paused' or (trigger.id | default('') == 'room_changed' and states(turn_off_timer) == 'active') }}"
+                    then:
+                      - action: timer.cancel
+                        target:
+                          entity_id: "{{ turn_off_timer }}"
+                  - if:
+                      - condition: template
+                        value_template: "{{ trigger.id | default('') == 'room_changed' or states(turn_off_timer) in ['idle', 'paused'] }}"
+                    then:
+                      - action: timer.start
+                        target:
+                          entity_id: "{{ turn_off_timer }}"
+                        data:
+                          duration: "{{ confirm_duration }}"
+                else:
+                  - if:
+                      - condition: template
+                        value_template: "{{ (turn_off_timer | string | trim) != '' and states(turn_off_timer) in ['active', 'paused'] }}"
+                    then:
+                      - action: timer.cancel
+                        target:
+                          entity_id: "{{ turn_off_timer }}"
+            else:
+              - if:
+                  - condition: template
+                    value_template: "{{ (turn_off_timer | string | trim) != '' and states(turn_off_timer) in ['active', 'paused'] }}"
+                then:
+                  - action: timer.cancel
+                    target:
+                      entity_id: "{{ turn_off_timer }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ any_low == 'yes' }}"
+                then:
+                  - if:
+                      - condition: template
+                        value_template: "{{ states(turn_on_timer) == 'paused' or (trigger.id | default('') == 'room_changed' and states(turn_on_timer) == 'active') }}"
+                    then:
+                      - action: timer.cancel
+                        target:
+                          entity_id: "{{ turn_on_timer }}"
+                  - if:
+                      - condition: template
+                        value_template: "{{ trigger.id | default('') == 'room_changed' or states(turn_on_timer) in ['idle', 'paused'] }}"
+                    then:
+                      - action: timer.start
+                        target:
+                          entity_id: "{{ turn_on_timer }}"
+                        data:
+                          duration: "{{ confirm_duration }}"
+                else:
+                  - if:
+                      - condition: template
+                        value_template: "{{ (turn_on_timer | string | trim) != '' and states(turn_on_timer) in ['active', 'paused'] }}"
+                    then:
+                      - action: timer.cancel
+                        target:
+                          entity_id: "{{ turn_on_timer }}"
 
 mode: queued
 max: 3

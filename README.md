@@ -59,6 +59,9 @@ Create these helpers first:
 - `input_boolean` for the automation enable switch.
 - `input_number` helpers for MIN and MAX humidity.
 - Optional: window binary sensors, `zone.home`, and the ventilation switch.
+- When Threshold confirmation is above 0: two timer helpers (for example
+  `timer.nawilzacz_wlaczenie` and `timer.nawilzacz_wylaczenie`, each 60 s
+  duration, restore enabled).
 
 Blueprint inputs:
 
@@ -73,25 +76,45 @@ Blueprint inputs:
 | Window sensors | Any sensor not equal to `off` blocks and turns off the humidifier |
 | Ventilation switch | Optional switch turned off before the humidifier starts |
 | Toggle debounce (seconds) | Minimum time after any on/off change before humidity-driven toggles; safety actions are immediate; default `180` (3 minutes) |
+| Threshold confirmation (seconds) | How long the threshold condition must stay true before a humidity-driven toggle; default `0` (off, immediate behavior) |
+| Turn-on countdown timer | Timer helper started while waiting to confirm a turn on; required when confirmation is above 0 |
+| Turn-off countdown timer | Timer helper started while waiting to confirm a turn off; required when confirmation is above 0 |
 
 Behavior:
 
-- Selected-room mode controls only the selected room. Threshold crossings are
-  evaluated immediately; there is no separate threshold-persistence delay.
-- All-room mode (room helper does not match a configured room name) starts
-  when any room is below MIN and stops when any room is at or above MAX.
+- Selected-room mode controls only the selected room. All-room mode (room
+  helper does not match a configured room name) starts when any room is below
+  MIN and stops when any room is at or above MAX. Only the selected sensor is
+  used in selected-room mode; other room sensors (including unavailable ones)
+  are ignored for control.
 - If one room is below MIN and another is at or above MAX, the high limit
   wins (no start when off; stop when on).
-- Humidity-driven turns on/off are blocked for the debounce interval after
-  any humidifier on/off change. The controller re-checks every minute and
-  acts on the first tick after the interval expires.
-- Safety actions bypass the debounce and are immediate: automation helper off
-  (its on-to-off transition turns the humidifier off), away from home
+- With Threshold confirmation above 0, a humidity-driven toggle happens only
+  after its threshold condition has been continuously true for that long. The
+  turn-on timer follows the low condition while the humidifier is off; the
+  turn-off timer follows the high condition while it is on. A single noisy
+  sample on the other room cannot cancel a running countdown; high-wins is
+  re-checked when the turn-on timer finishes. A paused timer is treated as an
+  interrupted confirmation and restarts with a full duration if the condition
+  is still true.
+- Switching the room selector discards any pending confirmation and starts a
+  fresh full window for the new selection. With only one configured room,
+  all-room mode uses that room for every check.
+- If confirmation is above 0 and either timer is missing, empty, unknown or
+  unavailable, the automation stops without toggling until the timer helpers
+  are valid.
+- The confirmation timer's duration is the larger of the confirmation time and
+  the remaining post-toggle debounce, so the countdown shows the earliest
+  allowed toggle. Humidity-driven turns on/off are blocked for the debounce
+  interval after any humidifier on/off change. The controller re-checks every
+  minute and acts on the first tick after the interval expires.
+- Safety actions bypass confirmation and debounce and are immediate: automation
+  helper off (its on-to-off transition turns the humidifier off), away from home
   (`zone.home <= 0`), any window not closed, invalid thresholds, or
-  unavailable configured room sensor. These turn the humidifier off when it is
-  running. An unavailable humidifier stops the automation without a service
-  call. Selected-room mode checks only the selected room sensor; all-room mode
-  checks every configured room sensor.
+  unavailable configured room sensor. These cancel pending timers and turn the
+  humidifier off when it is running. An unavailable humidifier stops the
+  automation without a service call. Selected-room mode checks only the
+  selected room sensor; all-room mode checks every configured room sensor.
 - `humidifier_ventilation_priority` turns the ventilation switch off while
   the humidifier is on.
 
@@ -126,10 +149,12 @@ Every entity key is optional and defaults to the entities below. Pass
 | `max_humidity_entity` | `input_number.max_humidity` | MAX threshold helper |
 | `water_shortage_entity` | `binary_sensor.deerma_jsq2w_2b69_water_shortage_fault` | Water shortage alert |
 | `device_fault_entity` | `sensor.deerma_jsq2w_2b69_device_fault` | Device fault text (`no faults` is normal) |
+| `turn_on_timer` | none | Timer helper shown as the pending turn-on countdown |
+| `turn_off_timer` | none | Timer helper shown as the pending turn-off countdown |
 
 Short aliases are accepted for the main entities: `humidifier`, `automation`,
 `room`, `fan`, `light`, `sound`, `min_humidity`, `max_humidity`,
-`water_shortage`, `device_fault`.
+`water_shortage`, `device_fault`, `timer_on`, `timer_off`.
 
 ### Rooms
 
@@ -163,6 +188,24 @@ room below MIN is low. If the helper is missing or its value matches no
 configured room, the card uses all-room mode; it no longer falls back to the
 first room.
 
+### Timers
+
+```yaml
+show_timers: true
+turn_on_timer: timer.nawilzacz_wlaczenie
+turn_off_timer: timer.nawilzacz_wylaczenie
+```
+
+`show_timers` defaults to `false`; only literal `true` enables the countdown
+row. When enabled, the card shows `Włączy się za` / `Wyłączy się za` (or
+`Turns on in` / `Turns off in`) with the remaining time for each timer that is
+`active` or `paused`. The row is hidden when no configured timer is counting.
+Active countdowns are computed from the timer's `finishes_at` attribute and
+refreshed once per second while the card is connected; paused timers show the
+frozen `remaining` attribute. Idle, unknown, unavailable, missing or expired
+timers are not shown. The visual editor exposes `show_timers` under Sections
+and both timer entities under Entities.
+
 ### Controls and sections
 
 | Key | Default | Description |
@@ -182,6 +225,7 @@ first room.
 | `show_alerts` | `true` | Show inline alert banners |
 | `show_footer` | `true` | Show footer status |
 | `show_rooms` | `true` | Show room selector chips |
+| `show_timers` | `false` | Show confirmation countdown row when a timer is active or paused |
 | `min_value` | `25` | Dial scale minimum |
 | `max_value` | `80` | Dial scale maximum |
 | `step` | `1` | Dial/helper step |
@@ -275,6 +319,8 @@ labels:
   hint_ready_all: Wilgotność pokoi pomiędzy MIN i MAX - bez zmiany.
   hint_no_data_all: Brak odczytu w pokojach.
   all_rooms: wszystkie pokoje
+  timer_on: Włączy się za
+  timer_off: Wyłączy się za
   room_join: " i "
   dial_aria: Zakres wilgotności
   handle_min_aria: Minimalna wilgotność
@@ -323,6 +369,10 @@ labels:
 - Water shortage on, non-normal device fault, unavailable humidifier and
   unavailable room sensors produce stacked alert banners, a warning/red status
   pill and a footer problem count.
+- With `show_timers: true`, the card shows a countdown chip under the room
+  chips for each active or paused timer, refreshed every second from
+  `finishes_at` (paused shows frozen `remaining`); the row hides when no timer
+  is counting.
 - The card uses container queries and works from narrow phone widths (320 px)
   through two-column desktop widths (760 px+).
 

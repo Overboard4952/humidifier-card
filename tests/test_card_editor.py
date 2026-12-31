@@ -45,6 +45,7 @@ def last_event(ui):
                 "checked_flags": ["show_automation", "show_fan", "show_light", "show_sound",
                                   "show_thresholds", "show_dial", "show_status", "show_alerts",
                                   "show_footer", "show_rooms", "hold_to_toggle", "room_hold_to_toggle"],
+                "unchecked_flags": ["show_timers"],
             },
         ),
         (
@@ -64,6 +65,9 @@ def last_event(ui):
                 "translations": {"en": {"title": "X"}},
                 "show_fan": False,
                 "show_dial": False,
+                "show_timers": True,
+                "turn_on_timer": "timer.turn_on",
+                "turn_off_timer": "timer.turn_off",
                 "hold_to_toggle": False,
                 "room_hold_to_toggle": False,
             },
@@ -88,7 +92,7 @@ def last_event(ui):
                 "labels_json": '{\n  "title": "T"\n}',
                 "translations_json": '{\n  "en": {\n    "title": "X"\n  }\n}',
                 "unchecked_flags": ["show_fan", "show_dial", "hold_to_toggle", "room_hold_to_toggle"],
-                "checked_flags": ["show_automation", "show_light"],
+                "checked_flags": ["show_automation", "show_light", "show_timers"],
             },
         ),
         (
@@ -239,10 +243,12 @@ def test_editor_render_matrix(editor, config, language, hass_language, locale, h
 
 def test_editor_entity_fields_and_datalists(editor):
     ui = editor(config={})
-    assert ui.count("[data-section='entities'] input[data-key]") == 10
+    assert ui.count("[data-section='entities'] input[data-key]") == 12
     assert ui.attr('[data-key="humidifier_entity"]', "list") == "humidifier-card-entities"
     assert ui.attr('[data-key="humidifier_entity"]', "placeholder") == "humidifier.deerma_jsq2w_2b69_humidifier"
     assert ui.count('[data-key="humidifier_entity"]') == 1
+    assert ui.attr('[data-key="turn_on_timer"]', "list") == "humidifier-card-entities"
+    assert ui.attr('[data-key="turn_off_timer"]', "list") == "humidifier-card-entities"
     ids = ui.attrs("#humidifier-card-entities option", "value")
     assert ids == sorted(ids)
     assert "humidifier.deerma_jsq2w_2b69_humidifier" in ids
@@ -252,6 +258,22 @@ def test_editor_entity_fields_and_datalists(editor):
     assert ui.texts("#humidifier-card-languages option") == ["Polski", "English"]
     plain = editor(config={}, set_hass=False)
     assert plain.attrs("#humidifier-card-entities option", "value") == []
+
+
+def test_editor_timer_options(editor):
+    ui = editor(config={})
+    assert ui.prop('[data-bool="show_timers"]', "checked") is False
+    assert ui.value('[data-key="turn_on_timer"]') == ""
+    assert ui.value('[data-key="turn_off_timer"]') == ""
+    ui.set_value('[data-bool="show_timers"]', True)
+    assert last_event(ui)["show_timers"] is True
+    ui.set_value('[data-key="turn_on_timer"]', "timer.turn_on")
+    ui.set_value('[data-key="turn_off_timer"]', "timer.turn_off")
+    event = last_event(ui)
+    assert event["turn_on_timer"] == "timer.turn_on"
+    assert event["turn_off_timer"] == "timer.turn_off"
+    ui.set_value('[data-key="turn_on_timer"]', "")
+    assert "turn_on_timer" not in last_event(ui)
 
 
 def test_editor_escaping(editor):

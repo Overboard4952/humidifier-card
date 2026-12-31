@@ -115,6 +115,24 @@ def test_card_layout_show_rooms_false_hides_chips(card):
     assert ui.hidden(".dial-dot") is True
 
 
+@pytest.mark.parametrize("width", [320, 360, 900])
+def test_card_layout_with_visible_timers(card, width):
+    ui = card(config={
+        "show_timers": True,
+        "turn_on_timer": "timer.turn_on",
+        "turn_off_timer": "timer.turn_off",
+    })
+    finishes = ui.eval_js("() => new Date(Date.now() + 45000).toISOString()")
+    ui.set_states({"timer.turn_on": {"state": "active", "attributes": {"finishes_at": finishes}}})
+    ui.page.set_viewport_size({"width": max(1000, width + 80), "height": 1400})
+    ui.set_width(width)
+    assert ui.hidden("[data-timers]") is False
+    assert ui.overflowing(".card-v2") == []
+    assert ui.prop(".card-v2", "scrollWidth") <= ui.prop(".card-v2", "clientWidth") + 1
+    chip = ui.rect('[data-timer="on"]')
+    assert chip is not None and chip["width"] > 0 and chip["height"] > 0
+
+
 @pytest.mark.parametrize("width", [320, 360, 600])
 def test_editor_layout_widths(editor, width):
     ui = editor(

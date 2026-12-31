@@ -1735,3 +1735,158 @@ def test_dial_ignores_touch_pointer_events_while_dragging(card):
                clientX=0, clientY=0)
     assert ui.el_prop("_drag") is None
     assert ui.calls()[-1]["data"] == {"entity_id": "input_number.min_humidity", "value": 42}
+
+
+TIMER_CONFIG = {
+    "show_timers": True,
+    "turn_on_timer": "timer.turn_on",
+    "turn_off_timer": "timer.turn_off",
+}
+
+
+def timer_iso(ui, seconds):
+    return ui.eval_js("(s) => new Date(Date.now() + s * 1000).toISOString()", seconds)
+
+
+def set_timers(ui, on=None, off=None):
+    patch = {"timer.turn_on": on if on is not None else "idle", "timer.turn_off": off if off is not None else "idle"}
+    ui.set_states(patch)
+
+
+def test_card_timers_hidden_by_default_with_active_timer(card):
+    ui = card(config={})
+    set_timers(ui, on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 45)}})
+    assert ui.hidden("[data-timers]") is True
+    assert ui.hidden('[data-timer="on"]') is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+    assert ui.el_prop("_timerTick") is None
+
+
+def test_card_timers_countdown_ticks_and_hides_on_expiry(card):
+    ui = card(config=TIMER_CONFIG)
+    set_timers(ui, on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 45)}})
+    assert ui.hidden("[data-timers]") is False
+    assert ui.hidden('[data-timer="on"]') is False
+    assert ui.hidden('[data-timer="off"]') is True
+    assert ui.text('[data-timer="on"] [data-timer-label]') == "Włączy się za"
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:45"
+    assert ui.attr('[data-timer="on"]', "aria-label") == "Włączy się za 0:45"
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+    ui.set_states({"sensor.deb170_bmehumidity": "39.3"})
+    ui.set_states({"sensor.deb170_bmehumidity": "39.4"})
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+    ui.advance(1000)
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:44"
+    ui.advance(2000)
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:42"
+    ui.advance(42000)
+    assert ui.hidden("[data-timers]") is True
+    assert ui.hidden('[data-timer="on"]') is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+    assert ui.el_prop("_timerTick") is None
+
+
+def test_card_timers_paused_shows_frozen_remaining_without_tick(card):
+    ui = card(config=TIMER_CONFIG)
+    set_timers(ui, on={"state": "paused", "attributes": {"remaining": "00:00:30"}})
+    assert ui.hidden("[data-timers]") is False
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:30"
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+    ui.advance(2000)
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:30"
+    assert ui.hidden("[data-timers]") is False
+
+
+def test_card_timers_show_both_directions_and_hour_format(card):
+    ui = card(config=TIMER_CONFIG)
+    set_timers(
+        ui,
+        on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 45)}},
+        off={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 3600)}},
+    )
+    assert ui.hidden("[data-timers]") is False
+    assert ui.hidden('[data-timer="on"]') is False
+    assert ui.hidden('[data-timer="off"]') is False
+    assert ui.text('[data-timer="on"] [data-timer-label]') == "Włączy się za"
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:45"
+    assert ui.text('[data-timer="off"] [data-timer-label]') == "Wyłączy się za"
+    assert ui.text('[data-timer="off"] [data-timer-value]') == "1:00:00"
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+    set_timers(ui)
+    assert ui.hidden("[data-timers]") is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+
+
+def test_card_timers_invalid_or_missing_states_hidden(card):
+    ui = card(config=TIMER_CONFIG)
+    set_timers(ui, on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, -1)}})
+    assert ui.hidden("[data-timers]") is True
+    set_timers(ui, on={"state": "active"})
+    assert ui.hidden("[data-timers]") is True
+    set_timers(ui, on={"state": "paused", "attributes": {"remaining": "bad"}})
+    assert ui.hidden("[data-timers]") is True
+    set_timers(ui, on={"state": "paused", "attributes": {"remaining": 30}})
+    assert ui.hidden("[data-timers]") is True
+    set_timers(ui, on={"state": "unknown", "attributes": {}})
+    assert ui.hidden("[data-timers]") is True
+    ui.set_states({"timer.turn_on": None})
+    assert ui.hidden("[data-timers]") is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+
+
+def test_card_timers_english_and_custom_labels(card):
+    config = {**TIMER_CONFIG, "labels": {"timer_off": "Off in"}}
+    ui = card(config=config, language="en")
+    set_timers(
+        ui,
+        on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 10)}},
+        off={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 20)}},
+    )
+    assert ui.text('[data-timer="on"] [data-timer-label]') == "Turns on in"
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:10"
+    assert ui.text('[data-timer="off"] [data-timer-label]') == "Off in"
+    assert ui.text('[data-timer="off"] [data-timer-value]') == "0:20"
+
+
+def test_card_timers_reconnect_and_config_toggle(card):
+    ui = card(config=TIMER_CONFIG)
+    set_timers(ui, on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 45)}})
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+    ui.h("detachCard")
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+    assert ui.el_prop("_timerTick") is None
+    ui.advance(5000)
+    ui.h("attachCard")
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:40"
+    ui.advance(1000)
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:39"
+    ui.set_config({"show_timers": False})
+    assert ui.hidden("[data-timers]") is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+    ui.set_config(TIMER_CONFIG)
+    assert ui.hidden("[data-timers]") is False
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+    assert ui.text('[data-timer="on"] [data-timer-value]') == "0:39"
+
+
+def test_card_timers_require_literal_true_and_configured_entities(card):
+    ui = card(config={"show_timers": "true", "turn_on_timer": "timer.turn_on", "turn_off_timer": "timer.turn_off"})
+    set_timers(ui, on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 45)}})
+    assert ui.hidden("[data-timers]") is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0
+
+    ui = card(config={"show_timers": True, "turn_on_timer": "timer.turn_on"})
+    set_timers(
+        ui,
+        on={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 45)}},
+        off={"state": "active", "attributes": {"finishes_at": timer_iso(ui, 60)}},
+    )
+    assert ui.hidden("[data-timers]") is False
+    assert ui.hidden('[data-timer="on"]') is False
+    assert ui.hidden('[data-timer="off"]') is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 1
+
+    ui = card(config={"show_timers": True, "turn_on_timer": "timer.missing", "turn_off_timer": "timer.other"})
+    assert ui.hidden("[data-timers]") is True
+    assert ui.eval_js("() => window.__harness.intervalCount()") == 0

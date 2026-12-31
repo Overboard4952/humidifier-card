@@ -8,11 +8,15 @@
     dateNow: Date.now.bind(Date),
     raf: window.requestAnimationFrame.bind(window),
     caf: window.cancelAnimationFrame.bind(window),
+    si: window.setInterval.bind(window),
+    ci: window.clearInterval.bind(window),
   };
   let fakeClock = true;
   let nowMs = 1000000;
   let rafQueue = new Map();
   let rafNext = 1;
+  let intervalQueue = new Map();
+  let intervalNext = 1;
 
   function applyClock() {
     Object.defineProperty(performance, 'now', {
@@ -27,6 +31,17 @@
     window.cancelAnimationFrame = fakeClock
       ? (id) => { rafQueue.delete(id); }
       : native.caf;
+    window.setInterval = fakeClock
+      ? (cb, delay, ...args) => {
+          const id = intervalNext++;
+          const delayMs = Math.max(1, Number(delay) || 0);
+          intervalQueue.set(id, { cb, args, delayMs, nextMs: nowMs + delayMs });
+          return id;
+        }
+      : native.si;
+    window.clearInterval = fakeClock
+      ? (id) => { intervalQueue.delete(id); }
+      : native.ci;
   }
 
   function resetClock(useFake) {
@@ -34,6 +49,8 @@
     nowMs = 1000000;
     rafQueue = new Map();
     rafNext = 1;
+    intervalQueue = new Map();
+    intervalNext = 1;
     applyClock();
   }
 
@@ -140,6 +157,14 @@
       const due = Array.from(rafQueue.values());
       rafQueue.clear();
       for (const cb of due) cb(nowMs);
+      const intervals = Array.from(intervalQueue.entries())
+        .filter(([, item]) => item.nextMs <= nowMs)
+        .sort((a, b) => a[1].nextMs - b[1].nextMs || a[0] - b[0]);
+      for (const [id, item] of intervals) {
+        if (!intervalQueue.has(id)) continue;
+        item.nextMs += item.delayMs;
+        item.cb(nowMs, ...item.args);
+      }
     }
     return nowMs;
   };
@@ -171,6 +196,19 @@
 
   H.setConfig = (config) => {
     H.el.setConfig(config);
+    return true;
+  };
+
+  H.intervalCount = () => intervalQueue.size;
+
+  H.detachCard = () => {
+    if (H.el && H.el.parentNode) H.el.remove();
+    return true;
+  };
+
+  H.attachCard = () => {
+    const host = document.getElementById('host');
+    if (H.el && host && H.el.parentNode !== host) host.appendChild(H.el);
     return true;
   };
 

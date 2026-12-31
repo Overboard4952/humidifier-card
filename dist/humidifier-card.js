@@ -33,6 +33,9 @@ const DEFAULTS = {
   show_alerts: true,
   show_footer: true,
   show_rooms: true,
+  show_timers: false,
+  turn_on_timer: null,
+  turn_off_timer: null,
   hold_to_toggle: true,
   room_hold_to_toggle: true,
   hold_ms: 900,
@@ -93,6 +96,8 @@ const TRANSLATIONS = {
     hint_low_all: 'Któryś pokój poniżej MIN - nawilżacz się włączy.',
     hint_ready_all: 'Wilgotność pokoi pomiędzy MIN i MAX - bez zmiany.',
     all_rooms: 'wszystkie pokoje',
+    timer_on: 'Włączy się za',
+    timer_off: 'Wyłączy się za',
     room_join: ' i ',
     dial_aria: 'Zakres wilgotności',
     handle_min_aria: 'Minimalna wilgotność',
@@ -147,6 +152,8 @@ const TRANSLATIONS = {
     hint_low_all: 'A room is below MIN - the humidifier will turn on.',
     hint_ready_all: 'Room humidity is between MIN and MAX - no change.',
     all_rooms: 'all rooms',
+    timer_on: 'Turns on in',
+    timer_off: 'Turns off in',
     room_join: ' and ',
     dial_aria: 'Humidity range',
     handle_min_aria: 'Minimum humidity',
@@ -181,6 +188,8 @@ const ENTITY_KEYS = [
   ['max_humidity_entity', 'max_humidity'],
   ['water_shortage_entity', 'water_shortage'],
   ['device_fault_entity', 'device_fault'],
+  ['turn_on_timer', 'timer_on'],
+  ['turn_off_timer', 'timer_off'],
 ];
 
 function cfgPick(config, keys, fallback) {
@@ -243,6 +252,7 @@ function normalizeConfig(config) {
     'room_hold_to_toggle']) {
     merged[key] = merged[key] !== false;
   }
+  merged.show_timers = merged.show_timers === true;
   return merged;
 }
 
@@ -289,6 +299,23 @@ function isNumericState(state) {
 
 function formatNumber(value) {
   return value.toFixed(1).replace('.', ',');
+}
+
+function parseRemainingSeconds(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.split(':').map((part) => Number(part));
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part) || part < 0)) return null;
+  return parts[0] * 3600 + parts[1] * 60 + parts[2];
+}
+
+function formatCountdown(seconds) {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+    : `${minutes}:${String(secs).padStart(2, '0')}`;
 }
 
 function pluralProblems(count, labels) {
@@ -570,6 +597,21 @@ const CARD_CSS = `
   .status.is-off { color: var(--muted); border-style: dashed; }
   .status.is-nodata { color: var(--muted); border-style: dashed; }
   .v2-rooms { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .v2-timers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+  .timer-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid color-mix(in srgb, var(--water) 38%, var(--line));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--water) 10%, transparent);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .timer-chip b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
   .room-chip {
     position: relative;
     display: inline-flex;
@@ -746,6 +788,20 @@ class HumidifierCard extends HTMLElement {
     this._rooms = [];
     this._selectedRoom = null;
     this._activeRoomIndex = null;
+    this._timerTick = null;
+    this._connected = false;
+  }
+
+  connectedCallback() {
+    this._connected = true;
+    if (this._built && this._config && this._hass) {
+      this._renderTimers();
+    }
+  }
+
+  disconnectedCallback() {
+    this._connected = false;
+    this._stopTimerTick();
   }
 
   static getConfigElement() {
@@ -761,6 +817,7 @@ class HumidifierCard extends HTMLElement {
   }
 
   setConfig(config) {
+    this._stopTimerTick();
     this._config = normalizeConfig(config);
     if (this._hold) this._cancelHold(this._hold.target);
     this._built = false;
@@ -908,6 +965,10 @@ class HumidifierCard extends HTMLElement {
                 </div>
               </div>
               <div class="v2-rooms" data-rooms></div>
+              <div class="v2-timers" data-timers hidden>
+                <span class="timer-chip" data-timer="on"><span data-timer-label></span><b data-timer-value></b></span>
+                <span class="timer-chip" data-timer="off"><span data-timer-label></span><b data-timer-value></b></span>
+              </div>
             </div>
             <div class="v2-controls-panel">
               <div class="v2-thresholds" data-thresholds>
@@ -1765,6 +1826,71 @@ class HumidifierCard extends HTMLElement {
     }
 
     this._renderDial();
+    this._renderTimers();
+  }
+
+  _timerModel() {
+    const cfg = this._config;
+    if (!cfg || cfg.show_timers !== true) return [];
+    const labels = this._labels || this._effectiveLabels();
+    const now = Date.now();
+    const defs = [
+      { key: 'on', entity: cfg.turn_on_timer, label: labels.timer_on },
+      { key: 'off', entity: cfg.turn_off_timer, label: labels.timer_off },
+    ];
+    const out = [];
+    for (const def of defs) {
+      if (!def.entity) continue;
+      const obj = this._stateObj(def.entity);
+      if (!obj || (obj.state !== 'active' && obj.state !== 'paused')) continue;
+      let seconds = null;
+      if (obj.state === 'active') {
+        const end = Date.parse(obj.attributes?.finishes_at || '');
+        if (!Number.isFinite(end)) continue;
+        seconds = Math.ceil((end - now) / 1000);
+      } else {
+        seconds = parseRemainingSeconds(obj.attributes?.remaining);
+      }
+      if (seconds === null || seconds <= 0) continue;
+      out.push({ ...def, state: obj.state, seconds, text: formatCountdown(seconds) });
+    }
+    return out;
+  }
+
+  _renderTimers() {
+    if (!this._built || !this._root) return;
+    const wrap = this._root.querySelector('[data-timers]');
+    if (!wrap) return;
+    const items = this._timerModel();
+    const byKey = Object.fromEntries(items.map((item) => [item.key, item]));
+    for (const key of ['on', 'off']) {
+      const chip = wrap.querySelector(`[data-timer="${key}"]`);
+      const item = byKey[key];
+      chip.hidden = !item;
+      if (!item) continue;
+      chip.querySelector('[data-timer-label]').textContent = item.label;
+      chip.querySelector('[data-timer-value]').textContent = item.text;
+      chip.setAttribute('aria-label', `${item.label} ${item.text}`);
+    }
+    wrap.hidden = items.length === 0;
+    this._syncTimerTick();
+  }
+
+  _syncTimerTick() {
+    const active = this._connected && this._config?.show_timers === true
+      && this._timerModel().some((item) => item.state === 'active');
+    if (active && this._timerTick === null) {
+      this._timerTick = window.setInterval(() => this._renderTimers(), 1000);
+    } else if (!active) {
+      this._stopTimerTick();
+    }
+  }
+
+  _stopTimerTick() {
+    if (this._timerTick !== null) {
+      window.clearInterval(this._timerTick);
+      this._timerTick = null;
+    }
   }
 }
 
@@ -1793,6 +1919,8 @@ const EDITOR_TRANSLATIONS = {
     entity_max: 'Helper MAX',
     entity_water: 'Brak wody',
     entity_fault: 'Usterka',
+    entity_timer_on: 'Timer włączenia',
+    entity_timer_off: 'Timer wyłączenia',
     rooms: 'Pokoje',
     room_name: 'Nazwa',
     room_entity: 'Encja czujnika',
@@ -1812,6 +1940,7 @@ const EDITOR_TRANSLATIONS = {
     show_alerts: 'Alerty',
     show_footer: 'Stopka',
     show_rooms: 'Pokoje',
+    show_timers: 'Timery',
     behavior: 'Zachowanie',
     hold_to_toggle: 'Automatyka wymaga przytrzymania',
     room_hold_to_toggle: 'Zmiana pokoju wymaga przytrzymania',
@@ -1855,6 +1984,8 @@ const EDITOR_TRANSLATIONS = {
     entity_max: 'MAX helper',
     entity_water: 'Water shortage',
     entity_fault: 'Device fault',
+    entity_timer_on: 'Turn-on timer',
+    entity_timer_off: 'Turn-off timer',
     rooms: 'Rooms',
     room_name: 'Name',
     room_entity: 'Sensor entity',
@@ -1874,6 +2005,7 @@ const EDITOR_TRANSLATIONS = {
     show_alerts: 'Alerts',
     show_footer: 'Footer',
     show_rooms: 'Rooms',
+    show_timers: 'Timers',
     behavior: 'Behavior',
     hold_to_toggle: 'Automation requires holding',
     room_hold_to_toggle: 'Room change requires holding',
@@ -1906,11 +2038,13 @@ const EDITOR_ENTITY_FIELDS = [
   ['max_humidity_entity', 'entity_max'],
   ['water_shortage_entity', 'entity_water'],
   ['device_fault_entity', 'entity_fault'],
+  ['turn_on_timer', 'entity_timer_on'],
+  ['turn_off_timer', 'entity_timer_off'],
 ];
 
 const EDITOR_SECTION_FLAGS = [
   'show_automation', 'show_fan', 'show_light', 'show_sound', 'show_thresholds',
-  'show_dial', 'show_status', 'show_alerts', 'show_footer', 'show_rooms',
+  'show_dial', 'show_status', 'show_alerts', 'show_footer', 'show_rooms', 'show_timers',
 ];
 
 function escapeHtml(value) {
@@ -2012,8 +2146,8 @@ class HumidifierCardEditor extends HTMLElement {
         <input class="grow" data-fan-field="label" value="${escapeHtml(level.label)}" placeholder="${escapeHtml(t.fan_label)}" autocomplete="off">
         <button type="button" class="small" data-remove-fan>${escapeHtml(t.remove)}</button>
       </div>`).join('');
-    const checkbox = (key, labelKey) => `<label class="check"><input type="checkbox" data-bool="${key}"${cfg[key] !== false ? ' checked' : ''}> ${escapeHtml(t[labelKey])}</label>`;
-    const sectionChecks = EDITOR_SECTION_FLAGS.map((key) => checkbox(key, key)).join('');
+    const checkbox = (key, labelKey, defaultChecked = true) => `<label class="check"><input type="checkbox" data-bool="${key}"${(isDefined(cfg[key]) ? cfg[key] !== false : defaultChecked) ? ' checked' : ''}> ${escapeHtml(t[labelKey])}</label>`;
+    const sectionChecks = EDITOR_SECTION_FLAGS.map((key) => checkbox(key, key, key !== 'show_timers')).join('');
     const labelsJson = JSON.stringify(cfg.labels && typeof cfg.labels === 'object' ? cfg.labels : {}, null, 2);
     const translationsJson = JSON.stringify(cfg.translations && typeof cfg.translations === 'object' ? cfg.translations : {}, null, 2);
     const num = (key, fallback) => isDefined(cfg[key]) ? cfg[key] : fallback;
